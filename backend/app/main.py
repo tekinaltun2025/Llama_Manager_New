@@ -7,7 +7,7 @@ import asyncio
 import os
 
 from app.config import settings
-from app.api import models, runner, chat, websockets, hardware, gguf, arena, studio
+from app.api import models, runner, chat, websockets, hardware, gguf, arena, studio, farm
 from app.services.process_manager import process_manager
 from app.services.websocket_manager import connection_manager
 from app.services.hardware_monitor import hardware_monitor # Bu dosyayı önceki projeden alacağız
@@ -56,6 +56,7 @@ app.include_router(hardware.router)
 app.include_router(gguf.router)
 app.include_router(arena.router)
 app.include_router(studio.router)
+app.include_router(farm.router)
 
 @app.get("/api/health")
 async def health():

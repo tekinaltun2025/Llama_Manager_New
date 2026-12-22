@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from huggingface_hub import HfApi, model_info, list_repo_files
+from huggingface_hub import HfApi, list_repo_files
 from huggingface_hub.utils import HfHubHTTPError
 
 from app.config import settings
@@ -43,45 +43,35 @@ class HFDownloader:
         limit: int = 20,
     ) -> List[Dict[str, Any]]:
         """Search Hugging Face Hub for models containing GGUF files."""
-        try:
-            models = self.api.list_models(
-                search=query,
-                author=authors[0] if authors else None,
-                limit=limit,
-                sort="downloads",
-                direction=-1,
-            )
-        except Exception:
-            return []
+        models = self.api.list_models(
+            search=query or None,
+            author=authors[0] if authors else None,
+            filter="gguf",
+            limit=limit,
+            sort="downloads",
+            direction=-1,
+            full=True,
+        )
 
         results = []
         for m in models:
-            model_id = m.model_id
-            try:
-                info = model_info(model_id, files_metadata=True)
-                gguf_files = [
-                    s
-                    for s in info.siblings
-                    if s.rfilename.lower().endswith(".gguf")
-                ]
-                if not gguf_files:
-                    continue
-                results.append({
-                    "model_id": model_id,
-                    "author": m.author,
-                    "downloads": m.downloads,
-                    "likes": m.likes,
-                    "gguf_files": [
-                        {
-                            "filename": f.rfilename,
-                            "size": getattr(f, "size", None),
-                        }
-                        for f in gguf_files
-                    ],
-                    "tags": m.tags,
-                })
-            except Exception:
+            gguf_files = [
+                s for s in (m.siblings or []) if s.rfilename.lower().endswith(".gguf")
+            ]
+            if not gguf_files:
                 continue
+            results.append({
+                "model_id": m.id,
+                "url": f"https://huggingface.co/{m.id}",
+                "author": m.author,
+                "downloads": m.downloads,
+                "likes": m.likes,
+                "gguf_files": [
+                    {"filename": f.rfilename, "size": getattr(f, "size", None)}
+                    for f in gguf_files
+                ],
+                "tags": m.tags,
+            })
 
         return results
 

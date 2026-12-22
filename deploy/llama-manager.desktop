@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Llama Manager
+GenericName=Yerel LLM Süreç Paneli
+Comment=llama.cpp sunucularını başlat, izle ve yönet
+Exec=/home/tekinaltun/.local/bin/llama-manager.sh
+Path=/home/tekinaltun/Documents/Llama_Dashboard
+Icon=/home/tekinaltun/.local/share/icons/llama-manager.png
+Terminal=false
+StartupNotify=false
+Categories=Utility;
+Keywords=llama;llama.cpp;gguf;model;dashboard;panel;llm;sunucu;

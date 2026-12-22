@@ -14,6 +14,7 @@ import {
   Menu,
   X,
   Search,
+  Server,
 } from 'lucide-react';
 import { useModelStore } from '@/store';
 import { useWebSocket } from '@/hooks/useWebSocket';
@@ -23,6 +24,7 @@ const navigation = [
   { name: 'GGUF Hub', href: '/hub', icon: Search },
   { name: 'Model Hub (Yerel)', href: '/', icon: Database },
   { name: 'GGUF Inspector', href: '/inspector', icon: FileText },
+  { name: 'Çiftlik', href: '/farm', icon: Server },
   { name: 'Runner Control', href: '/runner', icon: Cpu },
   { name: 'Parameter Studio', href: '/studio', icon: Sliders },
   { name: 'Playground', href: '/playground', icon: MessageSquare },

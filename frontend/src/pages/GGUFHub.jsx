@@ -12,9 +12,12 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
+  ExternalLink,
 } from 'lucide-react';
 import { ggufApi } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
+
+const hfPath = (name) => name.split('/').map(encodeURIComponent).join('/');
 
 function DownloadProgressBar({ download }) {
   const [paused, setPaused] = useState(download.status === 'paused');
@@ -97,9 +100,10 @@ function DownloadProgressBar({ download }) {
 
 export default function GGUFHub() {
   const [searchQuery, setSearchQuery] = useState('');
-  const [authors, setAuthors] = useState(['bartowski', 'unsloth', 'ggml-org']);
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState(null);
+  const [searchedQuery, setSearchedQuery] = useState('');
   const [localModels, setLocalModels] = useState([]);
   const [downloads, setDownloads] = useState([]);
   const [selectedRepo, setSelectedRepo] = useState(null);
@@ -109,6 +113,7 @@ export default function GGUFHub() {
   useEffect(() => {
     loadLocalModels();
     loadDownloads();
+    handleSearch();
   }, []);
 
   const loadLocalModels = async () => {
@@ -131,11 +136,15 @@ export default function GGUFHub() {
 
   const handleSearch = async () => {
     setLoading(true);
+    setSearchError(null);
     try {
-      const res = await ggufApi.hfSearch(searchQuery, authors, 20);
+      const res = await ggufApi.hfSearch(searchQuery.trim(), null, 20);
       setSearchResults(res.data.models);
+      setSearchedQuery(searchQuery.trim());
     } catch (e) {
       console.error('HF search failed:', e);
+      setSearchResults([]);
+      setSearchError(e.response?.data?.detail || 'Hugging Face araması başarısız oldu.');
     } finally {
       setLoading(false);
     }
@@ -204,7 +213,7 @@ export default function GGUFHub() {
           <div className="flex gap-2 mb-6">
             <input
               type="text"
-              placeholder="HF'de GGUF ara (örn: bartowski, unsloth, llama-3)"
+              placeholder="HF'de GGUF ara (örn: llama-3, qwen, bartowski)"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
@@ -219,17 +228,15 @@ export default function GGUFHub() {
             </button>
           </div>
 
-          <div className="flex gap-2 mb-4 text-xs text-muted-foreground">
-            {authors.map((a) => (
-              <span key={a} className="flex items-center gap-1">
-                <span className="border border-secondary px-2 py-0.5 rounded">{a}</span>
-              </span>
-            ))}
-          </div>
+          <h3 className="font-semibold mb-3">
+            {searchedQuery ? 'Arama sonuçları' : 'En çok indirilenler'}
+          </h3>
 
           <div className="space-y-2">
             {loading ? (
               <p className="text-muted-foreground">Aranıyor...</p>
+            ) : searchError ? (
+              <p className="text-destructive">{searchError}</p>
             ) : searchResults.length === 0 ? (
               <p className="text-muted-foreground">Sonuç bulunamadı.</p>
             ) : (
@@ -240,7 +247,19 @@ export default function GGUFHub() {
                   onClick={() => handleRepoSelect(m.model_id)}
                 >
                   <div className="flex justify-between items-start mb-2">
-                    <div className="font-bold">{m.model_id}</div>
+                    <div className="font-bold flex items-center gap-2">
+                      {m.model_id}
+                      <a
+                        href={m.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        title="Hugging Face sayfası"
+                        className="text-primary"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
                     <span className="text-xs text-muted-foreground">{m.downloads} indirme</span>
                   </div>
                   <div className="flex gap-1 mb-2">
@@ -288,6 +307,15 @@ export default function GGUFHub() {
                           className="flex items-center justify-between p-2 bg-secondary rounded text-sm"
                         >
                           <span className="truncate">{f.filename}</span>
+                          <a
+                            href={`https://huggingface.co/${selectedRepo}/resolve/main/${hfPath(f.filename)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Doğrudan indirme bağlantısı"
+                            className="text-primary mx-2"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
                           <button
                             onClick={() => handleDownload(selectedRepo, f.filename)}
                             disabled={downloading}
@@ -309,6 +337,19 @@ export default function GGUFHub() {
                             <div className="font-bold text-sm mb-1">{g.base}</div>
                             <div className="text-xs text-muted-foreground mb-2">
                               {g.parts.length} parça
+                            </div>
+                            <div className="space-y-1 mb-2">
+                              {g.parts.map((p) => (
+                                <a
+                                  key={p.filename}
+                                  href={`https://huggingface.co/${selectedRepo}/resolve/main/${hfPath(p.filename)}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="flex items-center gap-1 text-xs text-primary truncate"
+                                >
+                                  <ExternalLink className="h-3 w-3 shrink-0" /> {p.filename}
+                                </a>
+                              ))}
                             </div>
                             <button
                               onClick={() => handleDownload(selectedRepo, g.parts[0].filename)}

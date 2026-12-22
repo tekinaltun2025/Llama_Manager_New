@@ -5,9 +5,19 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-| Runner Control | Playground |
+**Version 1.0.5** — see [CHANGELOG.md](CHANGELOG.md).
+
+| Farm (one-click model farm) | Runner Control |
 |---|---|
-| ![Runner Control](docs/runner.png) | ![Playground](docs/playground.png) |
+| ![Farm](docs/farm.jpg) | ![Runner Control](docs/runner-control.jpg) |
+
+| GGUF Hub | GGUF Inspector |
+|---|---|
+| ![GGUF Hub](docs/hub.jpg) | ![GGUF Inspector](docs/inspector.jpg) |
+
+| Runner Control (launch flags) | Playground |
+|---|---|
+| ![Runner Control flags](docs/runner.png) | ![Playground](docs/playground.png) |
 
 ```
 ┌──────────────┐   HTTP/SSE/WS    ┌───────────────┐   spawn / kill   ┌──────────────────┐
@@ -28,8 +38,9 @@ page for the whole box, no Ollama, no re-packaging of inference.
 
 | Area | What you get |
 |---|---|
+| **Farm** | One page for a whole local "model farm": start/stop cards for llama-swap models, speech (STT/TTS) and ComfyUI services, a per-card model picker, a stacked memory bar showing what holds the RAM, a free-memory check before every start, and one-click layouts (daily, deep review, media, stop all). Models started in Runner Control show up on their card and can be stopped from there |
 | **Runner Control** | Start/stop/restart any `.gguf` with full flag control (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), command preview before launch, saved launch presets |
-| **GGUF Hub** | Browse local models with metadata, search Hugging Face, download single or sharded GGUF with progress/pause/cancel |
+| **GGUF Hub** | Browse local models with metadata, see the most-downloaded GGUF repos on Hugging Face or search by name (with direct links), download single or sharded GGUF with progress/pause/cancel |
 | **GGUF Inspector** | Reads the binary header directly: architecture, layer count, context length, embeddings, rope, tokenizer, Jinja chat template |
 | **Playground** | Streaming chat (SSE) against any loaded model, reasoning (`reasoning_content`) in a collapsible panel, per-request sampling, thinking on/off |
 | **Arena** | Same prompt to two models in parallel — tokens/s, prompt tokens/s, elapsed time, answer similarity, speedup winner |
@@ -63,8 +74,8 @@ Override with `LLAMA_SERVER_PATH` / `LLAMA_QUANTIZE_PATH` / `LLAMA_BENCH_PATH` i
 ## Quick start
 
 ```bash
-git clone https://github.com/<you>/llama-manager.git
-cd llama-manager
+git clone https://github.com/tekinaltun2025/Llama_Manager_New.git
+cd Llama_Manager_New
 
 # put your models here (or set MODELS_DIR)
 mkdir -p models && cp ~/Downloads/*.gguf models/
@@ -136,6 +147,9 @@ All endpoints are under `/api`. Interactive docs: `http://127.0.0.1:8001/docs`.
 | `POST` | `/api/gguf/hf/search` | Search Hugging Face for GGUF repos |
 | `POST` | `/api/gguf/download` | Queue a download (pause/cancel available) |
 | `GET` | `/api/gguf/metadata/{file}` | Header metadata + chat template |
+| `GET` | `/api/farm/status` | Farm cards, running models, memory slices |
+| `POST` | `/api/farm/{id}/start`, `/stop`, `/model` | Start / stop a card, pick its model |
+| `POST` | `/api/farm/preset/{name}` | Apply a one-click layout |
 | `POST` | `/api/runner/load` | Start a model |
 | `POST` | `/api/runner/preview` | Build the command without running it |
 | `POST` | `/api/runner/unload/{model}`, `/restart/{model}` | Stop / restart |
@@ -147,6 +161,22 @@ All endpoints are under `/api`. Interactive docs: `http://127.0.0.1:8001/docs`.
 | `GET` | `/api/studio/jobs`, `/devices`, `/methods` | Job state, GPU devices, quant methods |
 | `GET` | `/api/hardware/metrics` | One-shot telemetry snapshot |
 | `WS` | `/ws/hardware`, `/ws/logs/{model}` | Telemetry stream, process log stream |
+
+## Farm page setup
+
+The Farm page is optional and drives things that live outside this repo:
+
+- **[llama-swap](https://github.com/mostlygeek/llama-swap)** on `127.0.0.1:8080`, with its config at
+  `~/Documents/Model_Farm/config.yaml` (model cards are the entries of that file).
+- **systemd user services** for speech and media (`farm-stt`, `farm-tts`, ComfyUI…).
+
+Paths and service names are constants at the top of `backend/app/api/farm.py`; adjust them to your
+machine. Without llama-swap the rest of the app works as before and the Farm cards stay "off".
+
+## Versioning
+
+Every change bumps the version (`backend/app/config.py`, `frontend/package.json`), gets an entry in
+[CHANGELOG.md](CHANGELOG.md) and a `vX.Y.Z` git tag.
 
 ## Notes and limits
 

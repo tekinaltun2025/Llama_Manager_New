@@ -234,6 +234,44 @@ export default function RunnerControl() {
         </div>
       </div>
 
+      {/* Active processes */}
+      <section className="border rounded-lg p-5 bg-card">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-semibold">Aktif Süreçler</h3>
+          <span className="text-xs text-muted-foreground">{activeProcesses.length} aktif</span>
+        </div>
+        {activeProcesses.length === 0 ? (
+          <p className="text-muted-foreground text-center py-6">Çalışan model süreci yok.</p>
+        ) : (
+          <div className="space-y-3">
+            {activeProcesses.map((proc) => (
+              <div key={proc.pid} className="border p-4 rounded-lg bg-card flex justify-between items-center">
+                <div>
+                  <h3 className="font-bold truncate">{proc.model_path.split('/').pop()}</h3>
+                  <p className="text-sm text-muted-foreground">
+                    PID: {proc.pid} | Port: {proc.port} |{' '}
+                    <span className={`font-semibold ${proc.status === 'running' ? 'text-green-400' : proc.status === 'loading' ? 'text-yellow-400' : 'text-red-400'}`}>
+                      {proc.status}
+                    </span>
+                  </p>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    {proc.params.n_ctx} ctx • {proc.params.n_gpu_layers} GPU layers
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => handleUnload(proc.model_path)}
+                    className="px-3 py-1.5 border border-destructive text-destructive rounded-md text-sm hover:bg-destructive/10"
+                  >
+                    <Square className="h-3 w-3 mr-1" /> Durdur
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* Top: Model selection + quick params */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left column: Model list + presets */}
@@ -542,44 +580,6 @@ export default function RunnerControl() {
           </div>
         </div>
       </div>
-
-      {/* Active processes */}
-      <section className="border rounded-lg p-5 bg-card">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold">Aktif Süreçler</h3>
-          <span className="text-xs text-muted-foreground">{activeProcesses.length} aktif</span>
-        </div>
-        {activeProcesses.length === 0 ? (
-          <p className="text-muted-foreground text-center py-6">Çalışan model süreci yok.</p>
-        ) : (
-          <div className="space-y-3">
-            {activeProcesses.map((proc) => (
-              <div key={proc.pid} className="border p-4 rounded-lg bg-card flex justify-between items-center">
-                <div>
-                  <h3 className="font-bold truncate">{proc.model_path.split('/').pop()}</h3>
-                  <p className="text-sm text-muted-foreground">
-                    PID: {proc.pid} | Port: {proc.port} |{' '}
-                    <span className={`font-semibold ${proc.status === 'running' ? 'text-green-400' : proc.status === 'loading' ? 'text-yellow-400' : 'text-red-400'}`}>
-                      {proc.status}
-                    </span>
-                  </p>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    {proc.params.n_ctx} ctx • {proc.params.n_gpu_layers} GPU layers
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => handleUnload(proc.model_path)}
-                    className="px-3 py-1.5 border border-destructive text-destructive rounded-md text-sm hover:bg-destructive/10"
-                  >
-                    <Square className="h-3 w-3 mr-1" /> Durdur
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
 
       {/* Command preview modal */}
       {showPreview && (

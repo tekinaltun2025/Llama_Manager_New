@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.config import settings
-from app.services.gguf_metadata import read_gguf_metadata, detect_mmproj, detect_lora_adapters
+from app.services.gguf_metadata import read_gguf_metadata, detect_mmproj, detect_lora_adapters, is_listable_model
 from app.services.hf_downloader import hf_downloader, DownloadProgress
 
 router = APIRouter(prefix="/api/gguf", tags=["gguf"])
@@ -93,9 +93,9 @@ async def list_local_models_with_meta():
 
     results: List[LocalModelWithMeta] = []
     for filename in sorted(os.listdir(models_dir)):
-        if not filename.endswith(".gguf"):
-            continue
         file_path = os.path.join(models_dir, filename)
+        if not is_listable_model(filename) or not os.path.exists(file_path):
+            continue
         stat = os.stat(file_path)
 
         meta = None
@@ -138,11 +138,16 @@ async def list_local_models_with_meta():
 @router.post("/hf/search", response_model=HFSearchResponse)
 async def search_hf_models(req: HFSearchRequest):
     """Search Hugging Face Hub for GGUF models."""
-    models = hf_downloader.search_gguf_models(
-        query=req.query,
-        authors=req.authors,
-        limit=req.limit,
-    )
+    try:
+        models = hf_downloader.search_gguf_models(
+            query=req.query,
+            authors=req.authors,
+            limit=req.limit,
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=502, detail=f"Hugging Face araması başarısız: {e}"
+        )
     return HFSearchResponse(models=models)
 
 

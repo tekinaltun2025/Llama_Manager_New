@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { FileText, Image, CircuitBoard as Chip, Activity, AlertTriangle } from 'lucide-react';
+import { FileText, Image, Cpu as CPU, Layers, MemoryStick as Memory, CircuitBoard as Chip, Activity, AlertTriangle } from 'lucide-react';
 import { ggufApi } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
 
@@ -8,6 +8,7 @@ export default function GGUFMetadataInspector() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [metadata, setMetadata] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     loadLocalModels();
@@ -25,20 +26,23 @@ export default function GGUFMetadataInspector() {
   const handleInspect = async (filename) => {
     setSelectedFile(filename);
     setLoading(true);
+    setError(null);
+    setMetadata(null);
     try {
       const res = await ggufApi.getMetadata(filename);
       setMetadata(res.data);
     } catch (e) {
+      setError(e.response?.data?.detail || e.message || 'Bilinmeyen hata');
       console.error('Failed to read metadata:', e);
     } finally {
       setLoading(false);
     }
   };
 
-  const metaRow = (label, value, icon) => (
+  const metaRow = (label, value, Icon) => (
     <div className="flex items-center gap-3 py-2 border-b border-border">
       <div className="w-20 text-muted-foreground text-sm">{label}</div>
-      {icon && <icon className="h-4 w-4 text-muted-foreground" />}
+      {Icon && <Icon className="h-4 w-4 text-muted-foreground" />}
       <div className="flex-1 text-sm font-mono text-foreground">{value}</div>
     </div>
   );
@@ -101,6 +105,11 @@ export default function GGUFMetadataInspector() {
           ) : loading ? (
             <div className="h-64 flex items-center justify-center">
               <Activity className="h-6 w-6 animate-spin" />
+            </div>
+          ) : error ? (
+            <div className="h-64 flex flex-col items-center justify-center text-destructive text-center px-4">
+              <AlertTriangle className="h-8 w-8 mb-2" />
+              <p>Okunamadı: {error}</p>
             </div>
           ) : metadata ? (
             <>

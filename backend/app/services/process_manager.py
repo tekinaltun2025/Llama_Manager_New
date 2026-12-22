@@ -142,9 +142,9 @@ class ProcessManager:
             resolved = os.path.abspath(resolved)
 
             # Yalnızca bu uygulamanın model dizinindeki süreçleri devral
-            in_dir = resolved.startswith(models_dir)
-            by_name = os.path.exists(os.path.join(models_dir, os.path.basename(resolved)))
-            if not (in_dir or by_name):
+            # Ad eşleşmesiyle devralma yok: models/ içindeki kısayollar yüzünden
+            # LM Studio ve çiftlik süreçleri devralınıp kapanışta öldürülüyordu.
+            if not resolved.startswith(models_dir):
                 continue
 
             model_name = os.path.basename(resolved)

@@ -1,9 +1,11 @@
+import re
 """GGUF binary header metadata inspector."""
+import mmap
 import struct
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
-from gguf.gguf_reader import GGUFReader
+from gguf import LlamaFileType
 from pydantic import BaseModel
 
 
@@ -21,63 +23,67 @@ class GGUFMetadata(BaseModel):
     lora_adapters: List[str] = []
 
 
+_SCALARS = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
+
+
+def _read_kv(mm: mmap.mmap, off: int, vtype: int, keep: bool) -> Tuple[Any, int]:
+    """Tek değeri oku. Diziler için yalnızca eleman sayısı döner (değerler atlanır)."""
+    if vtype in _SCALARS:
+        fmt = _SCALARS[vtype]
+        n = struct.calcsize(fmt)
+        return struct.unpack_from(fmt, mm, off)[0], off + n
+    if vtype == 8:
+        (n,) = struct.unpack_from("<Q", mm, off)
+        off += 8
+        val = bytes(mm[off:off + n]).decode("utf-8", errors="replace") if keep else None
+        return val, off + n
+    if vtype == 9:
+        etype, count = struct.unpack_from("<IQ", mm, off)
+        off += 12
+        if etype in _SCALARS:
+            return count, off + count * struct.calcsize(_SCALARS[etype])
+        for _ in range(count):
+            _, off = _read_kv(mm, off, etype, False)
+        return count, off
+    raise ValueError(f"Bilinmeyen GGUF değer türü: {vtype}")
+
+
 def read_gguf_metadata(file_path: str) -> Dict[str, Any]:
+    """GGUF başlığını oku (mmap; tensör verisi okunmaz). Eksik alan hata vermez.
+
+    gguf.GGUFReader kullanılmıyor: kurulu gguf 0.10.0, numpy 2.x ile çalışmıyor.
     """
-    Read GGUF binary header without loading tensors into memory.
-    Returns architecture, block count, context length, embedding dims,
-    vocab size, file type, tensor count, KV metadata (chat template).
-    """
-    reader = GGUFReader(file_path, read_tensors=False)
+    kv: Dict[str, Any] = {}
+    with open(file_path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+        magic, _version, tensor_count, kv_count = struct.unpack_from("<4sIQQ", mm, 0)
+        if magic != b"GGUF":
+            raise ValueError("GGUF magic invalid")
+        off = 24
+        for _ in range(kv_count):
+            (klen,) = struct.unpack_from("<Q", mm, off)
+            key = bytes(mm[off + 8:off + 8 + klen]).decode("utf-8", errors="replace")
+            off += 8 + klen
+            (vtype,) = struct.unpack_from("<I", mm, off)
+            kv[key], off = _read_kv(mm, off + 4, vtype, True)
 
-    metadata: Dict[str, Any] = {}
-
-    # Architecture
-    arch_key = "general.architecture"
-    arch_val = reader.get_field(arch_key)
-    metadata["architecture"] = str(arch_val.parts[-1]) if arch_val else "unknown"
-
-    # Block count (n_layers)
-    block_key = f"{metadata['architecture']}.block_count"
-    block_val = reader.get_field(block_key)
-    metadata["block_count"] = int(block_val.parts[-1]) if block_val else 0
-
-    # Context length
-    ctx_key = f"{metadata['architecture']}.context_length"
-    ctx_val = reader.get_field(ctx_key)
-    metadata["context_length"] = int(ctx_val.parts[-1]) if ctx_val else 0
-
-    # Embedding length
-    emb_key = f"{metadata['architecture']}.embedding_length"
-    emb_val = reader.get_field(emb_key)
-    metadata["embedding_length"] = int(emb_val.parts[-1]) if emb_val else 0
-
-    # Vocab size
-    vocab_key = "tokenizer_model.list"
-    vocab_val = reader.get_field(vocab_key)
-    metadata["vocab_size"] = len(vocab_val.parts) if vocab_val else 0
-
-    # File type (quantization)
-    ft_key = "general.file_type"
-    ft_val = reader.get_field(ft_key)
-    metadata["file_type"] = str(ft_val.parts[-1]) if ft_val else "unknown"
-
-    # Tensor count
-    metadata["tensor_count"] = len(reader.tensors)
-
-    # KV metadata count
-    metadata["kv_count"] = len(reader.kv_pairs)
-
-    # Chat template
-    chat_key = "tokenizer.chat_template"
-    chat_val = reader.get_field(chat_key)
-    metadata["chat_template"] = str(chat_val.parts[-1]) if chat_val else None
-
-    # RoPE type, pooling, etc.
-    rope_key = f"{metadata['architecture']}.rope_type"
-    rope_val = reader.get_field(rope_key)
-    metadata["rope_type"] = str(rope_val.parts[-1]) if rope_val else None
-
-    return metadata
+    arch = kv.get("general.architecture") or "unknown"
+    ft = kv.get("general.file_type")
+    try:
+        ft = LlamaFileType(ft).name.replace("MOSTLY_", "") if ft is not None else "unknown"
+    except ValueError:
+        ft = str(ft)
+    return {
+        "architecture": arch,
+        "block_count": kv.get(f"{arch}.block_count") or 0,
+        "context_length": kv.get(f"{arch}.context_length") or 0,
+        "embedding_length": kv.get(f"{arch}.embedding_length") or 0,
+        "vocab_size": kv.get("tokenizer.ggml.tokens") or 0,
+        "file_type": ft,
+        "tensor_count": tensor_count,
+        "kv_count": kv_count,
+        "chat_template": kv.get("tokenizer.chat_template"),
+        "rope_type": kv.get(f"{arch}.rope.scaling.type"),
+    }
 
 
 def detect_mmproj(model_dir: str, model_filename: str) -> Optional[str]:
@@ -105,3 +111,11 @@ def detect_lora_adapters(model_dir: str) -> List[str]:
             if name.endswith(".gguf") and ("lora" in name or "adapter" in name):
                 adapters.append(str(f))
     return adapters
+
+
+def is_listable_model(filename: str) -> bool:
+    """Listede gösterilecek mi: mmproj ve çok parçalı modellerin 2+ parçaları gizlenir."""
+    if not filename.endswith(".gguf") or "mmproj" in filename.lower():
+        return False
+    m = re.search(r"-(\d{5})-of-\d{5}\.gguf$", filename)
+    return not m or m.group(1) == "00001"

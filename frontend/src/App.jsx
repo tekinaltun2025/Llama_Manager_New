@@ -9,6 +9,7 @@ import Settings from './pages/Settings';
 import GGUFHub from './pages/GGUFHub';
 import GGUFMetadataInspector from './pages/GGUFMetadataInspector';
 import Studio from './pages/Studio';
+import Farm from './pages/Farm';
 
 function App() {
   return (
@@ -16,6 +17,7 @@ function App() {
       <Dashboard>
         <Routes>
           <Route path="/" element={<ModelHub />} />
+          <Route path="/farm" element={<Farm />} />
           <Route path="/runner" element={<RunnerControl />} />
           <Route path="/studio" element={<ParameterStudio />} />
           <Route path="/playground" element={<Playground />} />

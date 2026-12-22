@@ -5,6 +5,7 @@ from typing import List
 
 from app.config import settings
 from app.models.schemas import ModelFile
+from app.services.gguf_metadata import is_listable_model
 
 router = APIRouter(prefix="/api/models", tags=["models"])
 
@@ -17,8 +18,8 @@ async def list_local_models():
         raise HTTPException(status_code=500, detail=f"Models directory not found: {settings.MODELS_DIR}")
 
     for filename in os.listdir(settings.MODELS_DIR):
-        if filename.endswith(".gguf"):
-            file_path = os.path.join(settings.MODELS_DIR, filename)
+        file_path = os.path.join(settings.MODELS_DIR, filename)
+        if is_listable_model(filename) and os.path.exists(file_path):
             stat = os.stat(file_path)
             models.append(
                 ModelFile(

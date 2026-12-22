@@ -26,6 +26,16 @@ export const hardwareApi = {
   metrics: () => api.get('/hardware/metrics'),
 };
 
+// Çiftlik API
+export const farmApi = {
+  status: () => api.get('/farm/status'),
+  start: (id) => api.post(`/farm/${id}/start`),
+  stop: (id) => api.post(`/farm/${id}/stop`),
+  setModel: (id, dosya) => api.post(`/farm/${id}/model`, { dosya }),
+  preset: (ad) => api.post(`/farm/preset/${ad}`),
+  runnerStop: (ad) => api.post(`/farm/runner/${encodeURIComponent(ad)}/stop`),
+};
+
 // Runner API (MODÜL B)
 export const runnerApi = {
   load: (model_name, params) => api.post('/runner/load', { model_name, params }),

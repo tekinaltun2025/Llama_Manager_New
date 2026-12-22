@@ -1,0 +1,17 @@
+[Unit]
+Description=Llama Manager Backend and Dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tekinaltun
+WorkingDirectory=/home/tekinaltun/Documents/Llama_Dashboard
+ExecStart=/home/tekinaltun/Documents/Llama_Dashboard/start.sh
+Restart=always
+RestartSec=10
+StandardOutput=append:/home/tekinaltun/Documents/Llama_Dashboard/logs/service.log
+StandardError=append:/home/tekinaltun/Documents/Llama_Dashboard/logs/service.log
+
+[Install]
+WantedBy=default.target
