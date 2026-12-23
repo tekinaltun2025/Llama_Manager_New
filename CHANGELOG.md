@@ -2,6 +2,17 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.8 — 2026-12-23
+
+### Added
+- **NPU model card on the Farm page.** Runs a small model on the AMD Ryzen AI NPU through
+  FastFlowLM (`flm serve`), so the GPU stays free. Pick an installed NPU model, start and stop it;
+  it goes through the same memory check, gets its own slice in the memory bar and is stopped by
+  "Close all". OpenAI-compatible address: `http://127.0.0.1:52625/v1`.
+- `FLM_BIN` setting to point at the `flm` binary (default: `flm` on PATH, then Lemonade's copy).
+- The model runs as a transient systemd user unit (`model-farm-npu.service`), so it survives a
+  panel restart.
+
 ## 1.0.7 — 2026-12-23
 
 ### Security

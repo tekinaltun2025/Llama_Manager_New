@@ -2,8 +2,12 @@
 import asyncio
 import os
 import glob
+import json
+import math
 import re
+import shutil
 import signal
+import time
 from typing import Optional
 
 import httpx
@@ -25,6 +29,13 @@ STT_ENV = os.path.expanduser("~") + "/Documents/Model_Farm/stt.env"
 STT_DEFAULT = os.path.expanduser("~") + "/Documents/Diji_V3/models/whisper-gpu/buzzasr-tr-large-v3.ggml.bin"
 STT_DIRS = [os.path.expanduser("~") + "/Documents/Diji_V3/models/whisper-gpu", os.path.expanduser("~") + "/.lmstudio/models/Set-1"]
 SYSTEMCTL = ["systemctl", "--user"]
+NPU_UNIT = "model-farm-npu.service"
+NPU_JSON = os.path.dirname(FARM_CONFIG) + "/npu.json"
+NPU_DEVICE = "/dev/accel/accel0"
+NPU_FLM = "/var/cache/lemonade/bin/flm/npu/flm"
+NPU_PORT = 52625
+_npu_cache = None  # (zaman, {etiket: footprint}) ya da (zaman, None): flm list başarısız
+_npu_lock = asyncio.Lock()
 
 # id -> ((ad_en, ad_tr), (açıklama_en, açıklama_tr), tür, ayrıntı). tür: model | unit  | stt
 ITEMS = {
@@ -177,7 +188,7 @@ def _set_slot_model(id_: str, dosya: str):
     os.replace(tmp, FARM_CONFIG)
 
 
-async def _exec(*args: str) -> tuple:
+async def _exec(*args: str, timeout: int = 30) -> tuple:
     p = None
     try:
         # Sistem birimi olarak çalışırken kullanıcı veri yolu yok; systemctl --user için gerekli.
@@ -186,7 +197,7 @@ async def _exec(*args: str) -> tuple:
         p = await asyncio.create_subprocess_exec(
             *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=env
         )
-        out, _ = await asyncio.wait_for(p.communicate(), 30)
+        out, _ = await asyncio.wait_for(p.communicate(), timeout)
         return p.returncode, out.decode(errors="replace")
     except Exception:
         if p and p.returncode is None:
@@ -321,7 +332,7 @@ async def _item_status(id_: str, running: dict) -> dict:
 @router.get("/status")
 async def status():
     running = await _swap_running()
-    items = await asyncio.gather(*(_item_status(i, running) for i in ITEMS))
+    items, npu = await asyncio.gather(asyncio.gather(*(_item_status(i, running) for i in ITEMS)), _npu_info())
     eslesen = {o["runner_id"] for o in items if "runner_id" in o}
     runner = [{"id": p.model_name, "ad": _ad(p.model_name), "port": p.port,
                "durum": _runner_durum(p),
@@ -338,11 +349,12 @@ async def status():
         bellek["bos_gb"] = None
     if None not in bellek.values():
         acik = [(o["ad"], o["bellek_gb"]) for o in items if o["durum"] != "kapali" and o["bellek_gb"]]
+        acik += [(npu["ad"], npu["bellek_gb"])] if npu["bellek_gb"] else []
         acik += [(r["ad"], r["bellek_gb"]) for r in runner if r["bellek_gb"]]
         sistem = max(0, bellek["toplam_gb"] - bellek["bos_gb"] - sum(g for _, g in acik))
         bellek["dilimler"] = [{"ad": a, "gb": round(g, 1)} for a, g in
                               [(L("System and apps", "Sistem ve uygulamalar"), sistem)] + acik + [(L("Free", "Boş"), bellek["bos_gb"])]]
-    return {"ogeler": items, "runner": runner, "bellek": bellek, "modeller": _modeller(),
+    return {"ogeler": items, "npu": npu, "runner": runner, "bellek": bellek, "modeller": _modeller(),
             "stt_modeller": [{"dosya": f, "ad": os.path.splitext(f)[0]} for f in sorted(_stt_modeller(), key=str.lower)]}
 
 
@@ -436,6 +448,10 @@ async def preset(ad: str):
                 raise
             hata.append(L(*ITEMS[id_][0]))
     if ad == "kapat":
+        try:
+            await _npu_stop()
+        except Exception:
+            hata.append(L("NPU model", "NPU modeli"))
         for p in list(process_manager.get_all_processes()):
             try:
                 await _unload(p.model_name)
@@ -450,6 +466,129 @@ async def preset(ad: str):
 async def runner_stop(model_name: str):
     if not await process_manager.unload_model(model_name):
         raise HTTPException(status_code=404, detail=L("Process not found", "Süreç bulunamadı"))
+    return {"durum": "tamam"}
+
+
+def _flm() -> Optional[str]:
+    return settings.FLM_BIN or shutil.which("flm") or (NPU_FLM if os.path.isfile(NPU_FLM) else None)
+
+
+async def _npu_ready() -> bool:
+    try:
+        async with httpx.AsyncClient(timeout=2) as c:
+            return (await c.get(f"http://127.0.0.1:{NPU_PORT}/v1/models")).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+async def _npu_installed(flm: str) -> Optional[dict]:
+    """İndirilmiş modeller (etiket -> footprint GB ya da None); flm başarısızsa None. 30 sn önbellekli."""
+    global _npu_cache
+    if _npu_cache and time.monotonic() - _npu_cache[0] < 30:
+        return _npu_cache[1]
+    rc, out = await _exec(flm, "list", "--filter", "installed", "--json", timeout=5)
+    try:
+        if rc != 0:
+            raise ValueError
+        modeller = {}
+        for m in json.loads(out)["models"]:
+            fp = m.get("footprint")
+            ok = isinstance(fp, (int, float)) and not isinstance(fp, bool) and math.isfinite(fp) and fp > 0
+            modeller[m["name"]] = float(fp) if ok else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        modeller = None
+    _npu_cache = (time.monotonic(), modeller)
+    return modeller
+
+
+async def _npu_info() -> dict:
+    """NPU kartı: durum, indirilmiş modeller (etiket -> footprint GB), seçili model."""
+    flm = _flm()
+    neden = (None if flm and os.path.exists(NPU_DEVICE) else
+             L("FastFlowLM (flm) not found.", "FastFlowLM (flm) bulunamadı.") if not flm else
+             L("NPU device not found.", "NPU aygıtı bulunamadı."))
+    modeller = {}
+    if not neden:
+        modeller = await _npu_installed(flm)
+        if modeller is None:
+            neden, modeller = L("flm could not list models.", "flm modelleri listeleyemedi."), {}
+    try:
+        with open(NPU_JSON, encoding="utf-8") as f:
+            model = json.load(f)["model"]
+    except (OSError, ValueError, KeyError, TypeError):
+        model = None
+    if not isinstance(model, str) or model not in modeller:
+        model = next(iter(modeller), None)
+    active, _ = await _unit(NPU_UNIT)
+    durum = {"active": "acik", "activating": "yukleniyor", "deactivating": "yukleniyor", "failed": "hata"}.get(active, "kapali")
+    if durum == "acik" and not await _npu_ready():
+        durum = "yukleniyor"
+    return {
+        "id": "npu", "ad": L("NPU model", "NPU modeli"),
+        "aciklama": L("Small model on the NPU; low power, leaves the GPU free",
+                      "NPU'da küçük model; az güç harcar, ekran kartını boş bırakır"),
+        "durum": durum, "birim": active, "uygun": neden is None, "neden": neden, "model": model,
+        "modeller": list(modeller), "footprint_gb": modeller.get(model),
+        "adres": f"http://127.0.0.1:{NPU_PORT}/v1",
+        "bellek_gb": modeller.get(model) if durum in ("acik", "yukleniyor") else None,
+    }
+
+
+async def _npu_stop():
+    if (await _unit(NPU_UNIT))[0] in ("", "inactive"):
+        return
+    rc, _ = await _exec(*SYSTEMCTL, "stop", NPU_UNIT)
+    if rc != 0:
+        raise HTTPException(status_code=502, detail=L("Service could not be stopped: NPU model", "Servis durdurulamadı: NPU modeli"))
+
+
+@router.post("/npu/start")
+async def npu_start():
+    async with _npu_lock:
+        info = await _npu_info()
+        if not info["uygun"]:
+            raise HTTPException(status_code=409, detail=info["neden"])
+        if not info["model"]:
+            raise HTTPException(status_code=409, detail=L("No NPU model downloaded.", "NPU modeli indirilmemiş."))
+        if info["birim"] == "deactivating":
+            raise HTTPException(status_code=409, detail=L("NPU model is stopping, try again in a moment.", "NPU modeli duruyor, birazdan tekrar dene."))
+        if info["durum"] not in ("kapali", "hata"):
+            return {"durum": "tamam"}
+        gerekli, bos = info["footprint_gb"], _bos_gb()
+        if gerekli is None:
+            raise HTTPException(status_code=409, detail=L("Memory need of this NPU model is unknown.", "Bu NPU modelinin bellek ihtiyacı bilinmiyor."))
+        if gerekli > bos - BELLEK_PAYI_GB:
+            raise HTTPException(status_code=409, detail=(
+                L(f"Not enough memory: need ~{gerekli:.1f} GB, free {bos:.1f} GB. Stop another model first.",
+                  f"Yeterli bellek yok: gereken ~{gerekli:.1f} GB, boş {bos:.1f} GB. Önce başka bir modeli durdur.")))
+        if info["durum"] == "hata":
+            await _exec(*SYSTEMCTL, "reset-failed", NPU_UNIT)
+        rc, _ = await _exec("systemd-run", *SYSTEMCTL[1:], "--unit", NPU_UNIT.removesuffix(".service"), "--collect",
+                            "-p", f"MemoryMax={math.ceil(gerekli) + 4}G", _flm(), "serve", info["model"],
+                            "--host", "127.0.0.1", "--port", str(NPU_PORT))
+        if rc != 0:
+            raise HTTPException(status_code=502, detail=L("Service could not be started: NPU model", "Servis başlatılamadı: NPU modeli"))
+        return {"durum": "tamam"}
+
+
+@router.post("/npu/stop")
+async def npu_stop():
+    await _npu_stop()
+    return {"durum": "tamam"}
+
+
+@router.post("/npu/model")
+async def npu_set_model(govde: dict = Body(...)):
+    info = await _npu_info()
+    if info["durum"] not in ("kapali", "hata"):
+        raise HTTPException(status_code=409, detail=L("Stop the NPU model before changing it.", "Değiştirmeden önce NPU modelini durdur."))
+    if govde.get("model") not in info["modeller"]:
+        raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))
+    with open(NPU_JSON + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"model": govde["model"]}, f)
+    os.replace(NPU_JSON + ".tmp", NPU_JSON)
+    global _npu_cache
+    _npu_cache = None
     return {"durum": "tamam"}
 
 

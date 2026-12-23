@@ -51,6 +51,7 @@ export const farmApi = {
   start: (id) => api.post(`/farm/${id}/start`),
   stop: (id) => api.post(`/farm/${id}/stop`),
   setModel: (id, dosya) => api.post(`/farm/${id}/model`, { dosya }),
+  npuModel: (model) => api.post('/farm/npu/model', { model }),
   preset: (ad) => api.post(`/farm/preset/${ad}`),
   runnerStop: (ad) => api.post(`/farm/runner/${encodeURIComponent(ad)}/stop`),
 };

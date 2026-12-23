@@ -16,6 +16,7 @@ const DURUM = {
   acik: { etiket: 'farm.state.acik', sinif: 'bg-emerald-500/15 text-emerald-400' },
   kapali: { etiket: 'farm.state.kapali', sinif: 'bg-secondary text-muted-foreground' },
   yukleniyor: { etiket: 'farm.state.yukleniyor', sinif: 'bg-amber-500/15 text-amber-400' },
+  hata: { etiket: 'farm.state.hata', sinif: 'bg-destructive/15 text-destructive' },
 };
 
 export default function Farm() {
@@ -172,6 +173,47 @@ export default function Farm() {
             </div>
           );
         })}
+        {data?.npu && (() => {
+          const n = data.npu;
+          const d = DURUM[n.durum] || DURUM.kapali;
+          const acik = n.durum === 'acik' || n.durum === 'yukleniyor';
+          const yok = !n.uygun || !n.model;
+          return (
+            <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-semibold">{n.ad}</div>
+                  <div className="text-xs text-muted-foreground">{n.aciklama}</div>
+                  {yok && <div className="text-xs text-amber-400">{n.neden || t('farm.npu.noModel')}</div>}
+                </div>
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>{t(d.etiket)}</span>
+              </div>
+              {n.model && (
+                <select
+                  disabled={busy !== null || acik}
+                  title={acik ? t('farm.npu.stopFirst') : undefined}
+                  value={n.model}
+                  onChange={(e) => run(n.id, () => farmApi.npuModel(e.target.value))}
+                  className="w-full px-2 py-1.5 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+                >
+                  {n.modeller.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              )}
+              {acik && <div className="text-xs text-muted-foreground font-mono">{t('farm.npu.address', { url: n.adres })}</div>}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground font-mono">{n.bellek_gb != null ? `${n.bellek_gb} GB` : ''}</span>
+                <button
+                  disabled={busy !== null || (yok && !acik)}
+                  onClick={() => run(n.id, () => (acik ? farmApi.stop(n.id) : farmApi.start(n.id)))}
+                  className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
+                >
+                  {busy === n.id ? <Loader2 className="h-4 w-4 animate-spin" /> : acik ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                  {acik ? t('common.stop') : t('common.start')}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {data?.runner?.length > 0 && (

@@ -15,6 +15,18 @@ client = TestClient(local_app, base_url="http://localhost", headers={"X-Lang": "
 client_en = TestClient(local_app, base_url="http://localhost")  # başlıksız: varsayılan İngilizce
 
 
+@pytest.fixture(autouse=True)
+def no_npu(monkeypatch):  # NPU kartı bu dosyada gerçek flm/systemctl çağırmasın
+    async def info():
+        return {"ad": "NPU model", "bellek_gb": None}
+
+    async def stop():
+        pass
+
+    monkeypatch.setattr(farm, "_npu_info", info)
+    monkeypatch.setattr(farm, "_npu_stop", stop)
+
+
 @pytest.fixture
 def calls(monkeypatch):
     log = []
