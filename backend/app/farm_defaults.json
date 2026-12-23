@@ -36,7 +36,8 @@
      "name": {"en": "Fast voice (Supertonic)", "tr": "Hızlı ses (Supertonic)"},
      "description": {"en": "Reads text aloud very fast.", "tr": "Yazıyı çok hızlı okur."}},
     {"id": "comfyui", "type": "unit", "unit": "comfyui.service",
-     "name": {"en": "Image and video", "tr": "Görsel ve video"},
+     "url": "http://127.0.0.1:8189",
+     "name": {"en": "ComfyUI (image and video)", "tr": "ComfyUI (görsel ve video)"},
      "description": {"en": "Generates images, video and music.", "tr": "Resim, video ve müzik üretir."}}
   ],
   "swap_partners": {"qwen4": "flash-next", "flash-next": "qwen4"},

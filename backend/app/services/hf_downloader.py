@@ -1,15 +1,21 @@
 """Hugging Face GGUF model search and download service with progress tracking."""
 import asyncio
 import os
+import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import psutil
 from huggingface_hub import HfApi, list_repo_files
 from huggingface_hub.utils import HfHubHTTPError
 
 from app.config import settings
+from app.services.gguf_metadata import is_listable_model
+
+FIT_RAM_SHARE = 0.75  # gerisi sistem, uygulamalar ve bağlam için
 
 
 @dataclass
@@ -32,6 +38,7 @@ class HFDownloader:
 
     def __init__(self):
         self.api = HfApi()
+        self._sizes: Dict[tuple, tuple] = {}
         self.downloads: Dict[str, DownloadProgress] = {}  # download_id -> progress
         self._tasks: Dict[str, asyncio.Task] = {}
         self._download_dir = settings.MODELS_DIR
@@ -41,26 +48,31 @@ class HFDownloader:
         query: str = "",
         authors: Optional[List[str]] = None,
         limit: int = 20,
+        sort: str = "downloads",
+        fits: bool = False,
     ) -> List[Dict[str, Any]]:
         """Search Hugging Face Hub for models containing GGUF files."""
+        ram = psutil.virtual_memory().total * FIT_RAM_SHARE
         models = self.api.list_models(
             search=query or None,
             author=authors[0] if authors else None,
             filter="gguf",
-            limit=limit,
-            sort="downloads",
+            limit=100 if fits else limit,
+            sort=sort,
             direction=-1,
-            full=True,
+            expand=["author", "createdAt", "downloads", "lastModified", "likes", "siblings", "tags"],
         )
 
-        results = []
+        results, modified = [], {}
         for m in models:
             gguf_files = [
                 s for s in (m.siblings or []) if s.rfilename.lower().endswith(".gguf")
             ]
             if not gguf_files:
                 continue
+            modified[m.id] = m.last_modified
             results.append({
+                "created_at": m.created_at,
                 "model_id": m.id,
                 "url": f"https://huggingface.co/{m.id}",
                 "author": m.author,
@@ -73,7 +85,41 @@ class HFDownloader:
                 "tags": m.tags,
             })
 
-        return results
+        # Boyutlar listede yok; repo başına ayrı istekle alınır, yeterli sonuç çıkınca durulur
+        found = []
+        with ThreadPoolExecutor(10) as pool:
+            for i in range(0, len(results), 20):
+                part = results[i:i + 20]
+                for r, size in zip(part, pool.map(lambda r: self._size_range(r["model_id"], modified[r["model_id"]]), part)):
+                    r["min_gb"], r["max_gb"] = [round(s / 1e9, 1) for s in size] if size else (None, None)
+                    if not fits or (size and size[0] <= ram):
+                        found.append(r)
+                if len(found) >= limit:
+                    break
+        if fits and results and all(r.get("min_gb") is None for r in results):
+            raise RuntimeError("file sizes could not be read, try again later")
+        return found[:limit]
+
+    def _size_range(self, model_id: str, modified: Any = None) -> Optional[tuple]:
+        """Repodaki en küçük ve en büyük model sürümü (bayt; parçalar toplanır). Bilinmiyorsa None."""
+        key = (model_id, modified)  # repo güncellenince yeniden okunur
+        if key not in self._sizes:
+            try:
+                files = self.api.model_info(model_id, files_metadata=True, timeout=10).siblings or []
+            except Exception:
+                return None
+            groups: Dict[str, int] = {}
+            for f in files:
+                name = os.path.basename(f.rfilename)
+                part = re.sub(r"-\d{5}-of-\d{5}(?=\.gguf$)", "", f.rfilename, flags=re.I)
+                if f.size and is_listable_model(os.path.basename(part).lower()) and not name.lower().startswith(("mtp-", "dflash-")):
+                    groups[part] = groups.get(part, 0) + f.size
+            # Yanındaki küçük yardımcı dosyalar model sürümü sayılmaz
+            sizes = [s for s in groups.values() if s >= max(groups.values()) * 0.05]
+            if not sizes:  # henüz yükleniyor olabilir; saklama
+                return None
+            self._sizes[key] = (min(sizes), max(sizes))
+        return self._sizes[key]
 
     def list_repo_gguf_files(self, model_id: str) -> List[Dict[str, Any]]:
         """List all .gguf files in a specific HF repo."""

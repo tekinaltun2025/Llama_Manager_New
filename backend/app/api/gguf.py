@@ -1,9 +1,10 @@
 """MODÜL A: GGUF Dosya Yöneticisi ve Hugging Face İndirici API'leri."""
+import asyncio
 import os
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
@@ -23,6 +24,8 @@ class HFSearchRequest(BaseModel):
     query: str = ""
     authors: Optional[List[str]] = None
     limit: int = 20
+    sort: Literal["downloads", "likes", "createdAt"] = "downloads"
+    fits: bool = False  # yalnızca bu makinenin belleğine sığanlar
 
 
 class HFSearchResponse(BaseModel):
@@ -141,10 +144,13 @@ async def list_local_models_with_meta():
 async def search_hf_models(req: HFSearchRequest):
     """Search Hugging Face Hub for GGUF models."""
     try:
-        models = hf_downloader.search_gguf_models(
+        models = await asyncio.to_thread(
+            hf_downloader.search_gguf_models,
             query=req.query,
             authors=req.authors,
             limit=req.limit,
+            sort=req.sort,
+            fits=req.fits,
         )
     except Exception as e:
         raise HTTPException(

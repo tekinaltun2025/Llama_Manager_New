@@ -288,6 +288,17 @@ export default function Farm() {
                   {o.bellek_gb != null ? `${o.bellek_gb} GB` : ''}
                 </span>
                 <div className="flex items-center gap-2">
+                  {/* Arayüz yalnızca bu makineyi dinler; başka cihazda bağlantı çalışmaz */}
+                  {o.url && ['localhost', '127.0.0.1'].includes(window.location.hostname) && (
+                    <a
+                      href={o.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary"
+                    >
+                      {t('farm.openUi')}
+                    </a>
+                  )}
                   {o.tur === 'model' && o.durum === 'acik' && (
                     <ConnectButton source={o.runner_id ? 'runner' : 'farm'} model={o.runner_id || o.id} />
                   )}

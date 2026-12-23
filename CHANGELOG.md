@@ -2,6 +2,14 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.12 — 2026-12-23
+
+### Added
+- **ComfyUI card.** The Farm's "Image and video" card is now named ComfyUI and, while it runs, has
+  an "Open interface" button (shown only on this computer). Any item can set an optional `url`.
+- **GGUF Hub sorting.** Sort by most downloaded, most liked or newest, and show only models that fit
+  this machine (the smallest version takes at most 75% of memory). File size range is shown.
+
 ## 1.0.11 — 2026-12-23
 
 ### Added

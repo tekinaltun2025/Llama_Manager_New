@@ -37,8 +37,8 @@ export const settingsApi = {
 // GGUF API (MODÜL A)
 export const ggufApi = {
   listWithMeta: () => api.get('/gguf/models'),
-  hfSearch: (query, authors, limit) =>
-    api.post('/gguf/hf/search', { query, authors, limit }),
+  hfSearch: (query, authors, limit, sort, fits) =>
+    api.post('/gguf/hf/search', { query, authors, limit, sort, fits }),
   hfRepoFiles: (modelId) => api.get(`/gguf/hf/repo/${encodeURIComponent(modelId)}`),
   startDownload: (modelId, filename, targetDir) =>
     api.post('/gguf/download', { model_id: modelId, filename, target_dir: targetDir }),

@@ -72,6 +72,8 @@ def _denetle(d: dict):
         if i["type"] != "model":
             metin(i.get("unit"), f"items[{n}].unit")
         gerek(isinstance(i.get("chat", True), bool), f"items[{n}].chat must be true or false")
+        if "url" in i:
+            gerek(isinstance(i["url"], str) and i["url"].startswith(("http://", "https://")), f"items[{n}].url must be an http URL")
         if "try" in i:
             t = i["try"]
             gerek(isinstance(t, dict) and {"stt": "stt", "tts": "unit", "ocr": "model"}.get(t.get("kind")) == i["type"],
@@ -146,6 +148,7 @@ ITEMS = {i["id"]: (_iki_dil(i["name"], ""), _iki_dil(i["description"], ""), i["t
          for i in DEFS["items"]}
 SOHBET = {i["id"]: i.get("chat", True) for i in DEFS["items"]}  # llama-swap modeli sohbet edilebilir mi
 DENE = {i["id"]: i["try"] for i in DEFS["items"] if "try" in i}  # "Dene" kutusu: {"kind": stt|tts|ocr, "url": ...}
+URLLER = {i["id"]: i["url"] for i in DEFS["items"] if "url" in i}  # çalışırken açılabilen web arayüzü
 _loading: set = set()  # arka planda yüklenmekte olan modeller
 _hatalar: dict = {}  # id -> son başlatma hatası (llama-swap /running hatayı bildirmez)
 _tasks: set = set()
@@ -437,6 +440,7 @@ async def _item_status(id_: str, running: dict) -> dict:
         "id": id_, "ad": ad, "aciklama": aciklama, "tur": tur, "durum": durum,
         "bellek_gb": _rss_gb(pids) if durum in ("acik", "yukleniyor") else None,
         "hata": hata, "dene": DENE[id_]["kind"] if id_ in DENE and durum == "acik" else None,
+        "url": URLLER.get(id_) if durum == "acik" else None,
         **({"model": model, "runner_acik": model in runner} if tur == "model" else {}),
         **({"model": os.path.basename(_stt_yol())} if tur == "stt" else {}),
         **extra,

@@ -116,6 +116,8 @@ export default function GGUFHub() {
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState(null);
   const [searchedQuery, setSearchedQuery] = useState('');
+  const [sort, setSort] = useState('downloads');
+  const [fits, setFits] = useState(false);
   const [localModels, setLocalModels] = useState([]);
   const [downloads, setDownloads] = useState([]);
   const [selectedRepo, setSelectedRepo] = useState(null);
@@ -125,8 +127,11 @@ export default function GGUFHub() {
   useEffect(() => {
     loadLocalModels();
     loadDownloads();
-    handleSearch();
   }, []);
+
+  useEffect(() => {
+    handleSearch();
+  }, [sort, fits]);
 
   const loadLocalModels = async () => {
     try {
@@ -150,7 +155,7 @@ export default function GGUFHub() {
     setLoading(true);
     setSearchError(null);
     try {
-      const res = await ggufApi.hfSearch(searchQuery.trim(), null, 20);
+      const res = await ggufApi.hfSearch(searchQuery.trim(), null, 20, sort, fits);
       setSearchResults(res.data.models);
       setSearchedQuery(searchQuery.trim());
     } catch (e) {
@@ -239,9 +244,28 @@ export default function GGUFHub() {
             </button>
           </div>
 
-          <h3 className="font-semibold mb-3">
-            {searchedQuery ? t('gh.results') : t('gh.top')}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h3 className="font-semibold">
+              {searchedQuery ? t('gh.results') : t(`gh.sort.${sort}`)}
+            </h3>
+            <div className="flex items-center gap-3 text-sm">
+              <label className="flex items-center gap-2" title={t('gh.fitsHint')}>
+                <input type="checkbox" checked={fits} disabled={loading} onChange={(e) => setFits(e.target.checked)} />
+                {t('gh.fits')}
+              </label>
+              <select
+                aria-label={t('gh.sortBy')}
+                value={sort}
+                disabled={loading}
+                onChange={(e) => setSort(e.target.value)}
+                className="px-2 py-1.5 border rounded-md bg-input"
+              >
+                {['downloads', 'likes', 'createdAt'].map((s) => (
+                  <option key={s} value={s}>{t(`gh.sort.${s}`)}</option>
+                ))}
+              </select>
+            </div>
+          </div>
 
           <div className="space-y-2">
             {loading ? (
@@ -281,7 +305,12 @@ export default function GGUFHub() {
                     ))}
                   </div>
                   <div className="text-xs text-muted-foreground mb-2">
-                    {t('gh.ggufFiles', { n: m.gguf_files.length })}
+                    {[
+                      t('gh.ggufFiles', { n: m.gguf_files.length }),
+                      t('gh.likes', { n: (m.likes ?? 0).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US') }),
+                      m.created_at && new Date(m.created_at).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US'),
+                      m.min_gb != null && (m.min_gb === m.max_gb ? `${m.min_gb} GB` : `${m.min_gb}–${m.max_gb} GB`),
+                    ].filter(Boolean).join(' · ')}
                   </div>
                   <button
                     onClick={(e) => {
