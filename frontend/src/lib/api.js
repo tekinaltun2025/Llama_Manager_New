@@ -6,10 +6,24 @@ api.interceptors.request.use((config) => {
   config.headers['X-Lang'] = getLang();
   return config;
 });
+// Oturum düştüyse (uzak istemci) giriş ekranına dön
+api.interceptors.response.use(undefined, (error) => {
+  if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/')) {
+    window.dispatchEvent(new Event('lm:unauthorized'));
+  }
+  return Promise.reject(error);
+});
+
+// Giriş API
+export const authApi = {
+  status: () => api.get('/auth/status'),
+  login: (password) => api.post('/auth/login', { password }),
+  logout: () => api.post('/auth/logout'),
+};
 
 // Models API
 export const modelsApi = {
-  list: () => api.get('/models'),
+  list: () => api.get('/models/'),
 };
 
 // GGUF API (MODÜL A)

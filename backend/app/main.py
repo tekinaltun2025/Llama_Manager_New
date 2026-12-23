@@ -8,6 +8,8 @@ import os
 
 from app.config import settings
 from app.i18n import L, set_lang
+from app import auth
+from app.auth import AuthMiddleware
 from app.api import models, runner, chat, websockets, hardware, gguf, arena, studio, farm
 from app.services.process_manager import process_manager
 from app.services.websocket_manager import connection_manager
@@ -40,6 +42,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, lifespan=lifespan)
 
+app.add_middleware(AuthMiddleware)  # en içte: CORS ve dil ara katmanı önce çalışır
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -64,6 +67,7 @@ app.include_router(gguf.router)
 app.include_router(arena.router)
 app.include_router(studio.router)
 app.include_router(farm.router)
+app.include_router(auth.router)
 
 @app.get("/api/health")
 async def health():
@@ -106,8 +110,9 @@ if os.path.isdir(DIST_DIR):
         """SPA yönlendirmesi: bilinmeyen yollar index.html'e düşer."""
         if full_path.startswith(("api/", "ws/")):
             raise HTTPException(status_code=404, detail=L("Not found", "Bulunamadı"))
-        candidate = os.path.join(DIST_DIR, full_path)
-        if full_path and os.path.isfile(candidate):
+        candidate = os.path.realpath(os.path.join(DIST_DIR, full_path.replace("\x00", "")))
+        # dist dışına çıkan yollar (../, %2f, mutlak yol) ve NUL baytı dosya okutamaz
+        if full_path and "\x00" not in full_path and candidate.startswith(os.path.realpath(DIST_DIR) + os.sep) and os.path.isfile(candidate):
             return FileResponse(candidate)
         return FileResponse(os.path.join(DIST_DIR, "index.html"))
 else:

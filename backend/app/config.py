@@ -23,13 +23,15 @@ def _resolve_llama_bin(name: str) -> str:
 class Settings(BaseSettings):
     # Application
     APP_NAME: str = "llama manager"
-    APP_VERSION: str = "1.0.6"
+    APP_VERSION: str = "1.0.7"
     DEBUG: bool = True
     
     # Backend Server
     HOST: str = "0.0.0.0"
     PORT: int = 8001
-    
+    # Uzak (loopback dışı) istemciler için giriş parolası; boşsa uzak erişim kapalı
+    AUTH_PASSWORD: str = ""
+
     # Llama Server Manager
     # Model dosyalarının bulunduğu mutlak yol
     MODELS_DIR: str = os.path.abspath(

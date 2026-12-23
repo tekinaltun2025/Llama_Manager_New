@@ -15,6 +15,7 @@ import {
   X,
   Search,
   Server,
+  LogOut,
 } from 'lucide-react';
 import { useModelStore } from '@/store';
 import { useWebSocket } from '@/hooks/useWebSocket';
@@ -34,7 +35,7 @@ const navigation = [
   { name: 'nav.settings', href: '/settings', icon: Settings },
 ];
 
-export default function Dashboard({ children }) {
+export default function Dashboard({ children, authRequired, onLogout }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { setActiveProcesses, hardware, setHardware } = useModelStore();
   const location = useLocation();
@@ -150,6 +151,16 @@ export default function Dashboard({ children }) {
                   <Power className="h-4 w-4 text-emerald-400" />
                   <span className="hidden sm:inline">{t('dash.engineOnline')}</span>
                 </button>
+                {authRequired && (
+                  <button
+                    onClick={onLogout}
+                    title={t('auth.logout')}
+                    className="px-3 py-1.5 border rounded-md text-sm hover:bg-accent flex items-center gap-2 transition-colors"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span className="hidden sm:inline">{t('auth.logout')}</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

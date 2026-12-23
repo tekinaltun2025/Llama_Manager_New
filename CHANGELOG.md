@@ -2,6 +2,24 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.7 — 2026-12-23
+
+### Security
+- **Password for other devices.** This machine (127.0.0.1 / ::1) never needs a password. Other
+  devices must sign in with `AUTH_PASSWORD` from `backend/.env`; while it is empty, remote access
+  is refused (403). Session cookie is HttpOnly and SameSite=Strict; failed sign-ins are rate limited.
+- Requests from other web sites are refused (Origin must match Host), which blocks cross-site
+  requests and DNS rebinding against the local panel.
+- Fixed a path traversal in the page fallback that could read files outside `frontend/dist`.
+- `/docs`, `/redoc` and `/openapi.json` need a session for remote devices.
+
+### Fixed
+- Model Hub was empty and Arena could not list models (wrong API path).
+- Farm preset captions described a search model that no longer exists.
+- Unknown addresses now show a "page not found" screen instead of silently going home.
+- GGUF Inspector shows a quant label from the file name when the file type is unknown.
+- GGUF Hub download counts use thousands separators.
+
 ## 1.0.6 — 2026-12-23
 
 ### Added

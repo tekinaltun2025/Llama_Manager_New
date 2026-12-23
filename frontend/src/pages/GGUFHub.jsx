@@ -110,7 +110,7 @@ function DownloadProgressBar({ download }) {
 }
 
 export default function GGUFHub() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -271,7 +271,7 @@ export default function GGUFHub() {
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
-                    <span className="text-xs text-muted-foreground">{t('gh.downloadsCount', { n: m.downloads })}</span>
+                    <span className="text-xs text-muted-foreground">{t('gh.downloadsCount', { n: m.downloads?.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US') })}</span>
                   </div>
                   <div className="flex gap-1 mb-2">
                     {m.tags?.slice(0, 3).map((tag) => (

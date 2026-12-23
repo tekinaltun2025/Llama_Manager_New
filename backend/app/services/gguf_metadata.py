@@ -48,6 +48,15 @@ def _read_kv(mm: mmap.mmap, off: int, vtype: int, keep: bool) -> Tuple[Any, int]
     raise ValueError(f"Bilinmeyen GGUF değer türü: {vtype}")
 
 
+_QUANT = re.compile(r"(?<![A-Za-z0-9])([IT]?Q\d(?:_[A-Za-z0-9]+)*|MXFP4|BF16|F16|F32)(?![A-Za-z0-9])", re.I)
+
+
+def _quant_from_name(file_path: str) -> str:
+    """Dosya adındaki niceleme etiketi (Q4_K_M, IQ4_XS, BF16...), yoksa "unknown"."""
+    found = _QUANT.findall(Path(file_path).name)
+    return found[-1].upper() if found else "unknown"
+
+
 def read_gguf_metadata(file_path: str) -> Dict[str, Any]:
     """GGUF başlığını oku (mmap; tensör verisi okunmaz). Eksik alan hata vermez.
 
@@ -70,8 +79,8 @@ def read_gguf_metadata(file_path: str) -> Dict[str, Any]:
     ft = kv.get("general.file_type")
     try:
         ft = LlamaFileType(ft).name.replace("MOSTLY_", "") if ft is not None else "unknown"
-    except ValueError:
-        ft = str(ft)
+    except ValueError:  # okuyucunun tanımadığı tür: dosya adındaki etikete düş
+        ft = _quant_from_name(file_path)
     return {
         "architecture": arch,
         "block_count": kv.get(f"{arch}.block_count") or 0,

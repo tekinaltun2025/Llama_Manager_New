@@ -7,8 +7,12 @@ from fastapi.testclient import TestClient
 from app.api import farm
 from app.main import app
 
-client = TestClient(app, headers={"X-Lang": "tr"})  # mevcut testler Türkçe metin denetler
-client_en = TestClient(app)  # başlıksız: varsayılan İngilizce
+async def local_app(scope, receive, send):  # yerel istemci: giriş denetimi istemez
+    await app(dict(scope, client=("127.0.0.1", 50000)), receive, send)
+
+
+client = TestClient(local_app, base_url="http://localhost", headers={"X-Lang": "tr"})  # mevcut testler Türkçe metin denetler
+client_en = TestClient(local_app, base_url="http://localhost")  # başlıksız: varsayılan İngilizce
 
 
 @pytest.fixture
