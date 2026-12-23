@@ -2,6 +2,15 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.13 — 2026-12-24
+
+### Added
+- **Gufo card.** The Farm can run the main model on the [Gufo](https://github.com/gufo-org/gufo) engine
+  (Strix Halo only) through the `qwen4-gufo` entry of the llama-swap config. Only one of the main,
+  Gufo and deep models runs at a time.
+- Farm definitions: `fixed_model` hides the model picker of a card, and `swap_partners` also
+  accepts a list of models.
+
 ## 1.0.12 — 2026-12-23
 
 ### Added

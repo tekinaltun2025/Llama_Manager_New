@@ -266,7 +266,10 @@ export default function Farm() {
                   {t(d.etiket)}
                 </span>
               </div>
-              {o.model && (
+              {o.model && o.sabit && (
+                <div className="truncate text-sm" title={o.model}>{o.model.replace(/(-\d{5}-of-\d{5})?\.gguf$/, '')}</div>
+              )}
+              {o.model && !o.sabit && (
                 <select
                   disabled={busy !== null}
                   value={o.model}

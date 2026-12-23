@@ -35,6 +35,10 @@ def _iki_dil(d, yer: str) -> tuple:
     return d["en"], d["tr"]
 
 
+def _liste(v) -> list:
+    return [v] if isinstance(v, str) else v
+
+
 def _denetle(d: dict):
     """Tanım dosyasının yapısını denetler; bozuksa ValueError (İngilizce teknik ayrıntı)."""
     def gerek(kosul, mesaj):
@@ -72,6 +76,7 @@ def _denetle(d: dict):
         if i["type"] != "model":
             metin(i.get("unit"), f"items[{n}].unit")
         gerek(isinstance(i.get("chat", True), bool), f"items[{n}].chat must be true or false")
+        gerek(isinstance(i.get("fixed_model", False), bool), f"items[{n}].fixed_model must be true or false")
         if "url" in i:
             gerek(isinstance(i["url"], str) and i["url"].startswith(("http://", "https://")), f"items[{n}].url must be an http URL")
         if "try" in i:
@@ -84,8 +89,9 @@ def _denetle(d: dict):
         _iki_dil(i.get("description"), f"items[{n}].description")
         turler[i["id"]] = i["type"]
     ortak = d.get("swap_partners")
-    gerek(isinstance(ortak, dict) and all(turler.get(k) == "model" and turler.get(v) == "model" for k, v in ortak.items()),
-          "swap_partners must map model ids to model ids")
+    gerek(isinstance(ortak, dict) and all(
+        turler.get(k) == "model" and isinstance(v, (str, list)) and all(isinstance(x, str) and turler.get(x) == "model" for x in _liste(v))
+        for k, v in ortak.items()), "swap_partners must map model ids to a model id or a list of model ids")
     presets = d.get("presets")
     gerek(isinstance(presets, list), "presets must be a list")
     adlar = set()
@@ -148,6 +154,7 @@ ITEMS = {i["id"]: (_iki_dil(i["name"], ""), _iki_dil(i["description"], ""), i["t
          for i in DEFS["items"]}
 SOHBET = {i["id"]: i.get("chat", True) for i in DEFS["items"]}  # llama-swap modeli sohbet edilebilir mi
 DENE = {i["id"]: i["try"] for i in DEFS["items"] if "try" in i}  # "Dene" kutusu: {"kind": stt|tts|ocr, "url": ...}
+SABIT = {i["id"] for i in DEFS["items"] if i.get("fixed_model")}  # modeli karttan değiştirilemez
 URLLER = {i["id"]: i["url"] for i in DEFS["items"] if "url" in i}  # çalışırken açılabilen web arayüzü
 _loading: set = set()  # arka planda yüklenmekte olan modeller
 _hatalar: dict = {}  # id -> son başlatma hatası (llama-swap /running hatayı bildirmez)
@@ -237,7 +244,7 @@ def _gerekli_gb(id_: str) -> float:
 
 
 _bos_gb = memory.bos_gb
-SWAP_PARTNER = DEFS["swap_partners"]
+SWAP_PARTNER = {k: _liste(v) for k, v in DEFS["swap_partners"].items()}  # id -> o açılınca kapanan yuvalar
 
 
 async def _bellek_kontrol(basla: list, serbest: list):
@@ -415,7 +422,7 @@ async def _item_status(id_: str, running: dict) -> dict:
             elif state == "starting" or (not state and id_ in _loading):
                 durum = "yukleniyor"
             rp = runner.get(model)
-            pids = [p for p in _pids_by_cmd("llama-server", model) if not rp or p != rp.pid] if state and model else []
+            pids = [p for p in {*_pids_by_cmd("llama-server", model), *_pids_by_cmd("gufo", model)} if not rp or p != rp.pid] if state and model else []
             if rp:
                 if durum == "kapali":
                     durum = _runner_durum(rp)
@@ -441,7 +448,7 @@ async def _item_status(id_: str, running: dict) -> dict:
         "bellek_gb": _rss_gb(pids) if durum in ("acik", "yukleniyor") else None,
         "hata": hata, "dene": DENE[id_]["kind"] if id_ in DENE and durum == "acik" else None,
         "url": URLLER.get(id_) if durum == "acik" else None,
-        **({"model": model, "runner_acik": model in runner} if tur == "model" else {}),
+        **({"model": model, "runner_acik": model in runner, "sabit": id_ in SABIT} if tur == "model" else {}),
         **({"model": os.path.basename(_stt_yol())} if tur == "stt" else {}),
         **extra,
     }
@@ -558,7 +565,7 @@ async def preset(ad: str):
     basla = [i for e, i in PRESETS[ad] if e == "start" and ITEMS[i][2] == "model"]
     if basla:
         serbest = [i for e, i in PRESETS[ad] if e == "stop" and ITEMS[i][2] == "model"]
-        await _bellek_kontrol(basla, serbest + [SWAP_PARTNER[i] for i in basla if i in SWAP_PARTNER])
+        await _bellek_kontrol(basla, serbest + [p for i in basla for p in SWAP_PARTNER.get(i, [])])
     hata = []
     for eylem, id_ in PRESETS[ad]:
         try:
@@ -886,7 +893,7 @@ async def start(id_: str):
     if ITEMS[id_][2] in ("model", "stt"):
         if (await _item_status(id_, await _swap_running()))["durum"] not in ("kapali", "hata"):
             return {"durum": "tamam"}
-        await _bellek_kontrol([id_], [SWAP_PARTNER[id_]] if id_ in SWAP_PARTNER else [])
+        await _bellek_kontrol([id_], SWAP_PARTNER.get(id_, []))
     await _start(id_)
     return {"durum": "tamam"}
 
@@ -910,6 +917,8 @@ async def stop(id_: str):
 async def set_model(id_: str, govde: dict = Body(...)):
     if id_ not in ITEMS or ITEMS[id_][2] not in ("model", "stt"):
         raise HTTPException(status_code=404, detail=L("Unknown model slot", "Bilinmeyen model yuvası"))
+    if id_ in SABIT:
+        raise HTTPException(status_code=400, detail=L("This card's model cannot be changed.", "Bu kartın modeli değiştirilemez."))
     dosya = govde.get("dosya")
     if not isinstance(dosya, str):
         raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))

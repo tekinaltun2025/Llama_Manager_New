@@ -55,7 +55,7 @@ def test_status_format(monkeypatch):
     monkeypatch.setattr(farm, "_pids_by_cmd", lambda *a: [])
     data = client.get("/api/farm/status").json()
     by_id = {o["id"]: o for o in data["ogeler"]}
-    assert set(by_id) == {"qwen4", "flash-next", "ocr", "stt", "tts", "tts-hizli", "comfyui"}
+    assert set(by_id) == {"qwen4", "qwen4-gufo", "flash-next", "ocr", "stt", "tts", "tts-hizli", "comfyui"}
     assert by_id["flash-next"]["durum"] == "acik"
     assert by_id["qwen4"]["durum"] == "yukleniyor"
     assert by_id["comfyui"]["durum"] == "kapali"
@@ -73,7 +73,7 @@ def test_unknown_id_404(calls):
 
 def test_medya_order(calls):
     assert client.post("/api/farm/preset/medya").status_code == 200
-    assert calls == [("stop", "qwen4"), ("stop", "flash-next"), ("start", "comfyui")]
+    assert calls == [("stop", "qwen4"), ("stop", "qwen4-gufo"), ("stop", "flash-next"), ("start", "comfyui")]
 
 
 def test_start_stop(calls):
@@ -260,7 +260,7 @@ def test_status_model_resolves_blob_to_listed_name(cfg):
     (md / "plain.gguf").unlink()
     (md / "plain.gguf").symlink_to(blob)
     blob.write_bytes(b"")
-    path.write_text(path.read_text().replace("-m ${m}/unsloth/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf", f"-m {blob}"))
+    _point(path, "qwen4", blob)
     assert farm._slot_model("qwen4") == "plain.gguf"
     assert farm._slot_model("flash-next").endswith(".gguf")  # eşleşme yok: basename
 
@@ -341,10 +341,7 @@ def test_gerekli_gb_sums_parts_and_mmproj(cfg):
     (md / "m-00001-of-00002.gguf").write_bytes(b"x" * 1000)
     (md / "m-00002-of-00002.gguf").write_bytes(b"x" * 500)
     (md / "mmproj-F16.gguf").write_bytes(b"x" * 100)
-    t = path.read_text()
-    t = t.replace("-m ${m}/unsloth/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf", f"-m {md}/m-00001-of-00002.gguf")
-    t = t.replace("--mmproj ${m}/unsloth/Qwen4-35B-A3B-GGUF/mmproj-F16.gguf", f"--mmproj {md}/mmproj-F16.gguf")
-    path.write_text(t)
+    _point(path, "qwen4", f"{md}/m-00001-of-00002.gguf\n      --mmproj {md}/mmproj-F16.gguf")
     assert farm._gerekli_gb("qwen4") == pytest.approx(1600 * 1.2 / 1024**3)
 
 
@@ -352,6 +349,8 @@ def _point(path, id_, target):
     lines = path.read_text().split("\n")
     a, b = farm._slot_span(lines, id_)
     for i in range(a, b):
+        if re.match(r"^\s*--mmproj\s", lines[i]):
+            lines[i] = ""
         if re.match(r"^\s*-m\s", lines[i]):
             lines[i] = f"      -m {target}"
     path.write_text("\n".join(lines))
@@ -411,7 +410,7 @@ def test_broken_symlinks_skipped(cfg):
 
 def test_kapat_preset(calls):
     assert client.post("/api/farm/preset/kapat").status_code == 200
-    assert calls == [("stop", "qwen4"), ("stop", "flash-next"), ("stop", "ocr"), ("stop", "comfyui"), ("stop", "tts-hizli")]
+    assert calls == [("stop", "qwen4"), ("stop", "qwen4-gufo"), ("stop", "flash-next"), ("stop", "ocr"), ("stop", "comfyui"), ("stop", "tts-hizli")]
     assert client.post("/api/farm/lmstudio/start").status_code == 404
 
 
@@ -677,7 +676,7 @@ def test_kapat_continues_after_error(monkeypatch):
     monkeypatch.setattr(farm, "_stop", bad)
     monkeypatch.setattr(farm.process_manager, "unload_model", unload)
     r = client.post("/api/farm/preset/kapat")
-    assert got == ["qwen4", "flash-next", "ocr", "comfyui", "tts-hizli", "PaddleOCR-VL-1.6-GGUF.gguf"]
+    assert got == ["qwen4", "qwen4-gufo", "flash-next", "ocr", "comfyui", "tts-hizli", "PaddleOCR-VL-1.6-GGUF.gguf"]
     assert r.status_code == 502 and "Ana model" in r.json()["detail"]
 
 

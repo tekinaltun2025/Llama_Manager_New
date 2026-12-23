@@ -19,6 +19,9 @@
     {"id": "qwen4", "type": "model",
      "name": {"en": "Main model", "tr": "Ana model"},
      "description": {"en": "Main AI for chat, code and image reading.", "tr": "Sohbet, kod ve görsel okuma için ana yapay zekâ."}},
+    {"id": "qwen4-gufo", "type": "model", "fixed_model": true,
+     "name": {"en": "Fast main model (Gufo)", "tr": "Hızlı ana model (Gufo)"},
+     "description": {"en": "Qwen4 35B on the Gufo engine: much faster at code, cannot read images.", "tr": "Qwen4 35B, Gufo motoruyla: kodda çok daha hızlı, görsel okuyamaz."}},
     {"id": "flash-next", "type": "model",
      "name": {"en": "Deep model", "tr": "Derin model"},
      "description": {"en": "Smarter but slower; for hard tasks.", "tr": "Daha akıllı ama yavaş; zor işler için."}},
@@ -40,7 +43,7 @@
      "name": {"en": "ComfyUI (image and video)", "tr": "ComfyUI (görsel ve video)"},
      "description": {"en": "Generates images, video and music.", "tr": "Resim, video ve müzik üretir."}}
   ],
-  "swap_partners": {"qwen4": "flash-next", "flash-next": "qwen4"},
+  "swap_partners": {"qwen4": ["qwen4-gufo", "flash-next"], "qwen4-gufo": ["qwen4", "flash-next"], "flash-next": ["qwen4", "qwen4-gufo"]},
   "presets": [
     {"id": "gunluk",
      "name": {"en": "Daily", "tr": "Günlük"},
@@ -52,11 +55,11 @@
      "steps": [["stop", "comfyui"], ["start", "flash-next"]]},
     {"id": "medya",
      "name": {"en": "Media mode", "tr": "Medya modu"},
-     "note": {"en": "Image and video on; both chat models off", "tr": "Görsel ve video açılır; iki sohbet modeli kapanır"},
-     "steps": [["stop", "qwen4"], ["stop", "flash-next"], ["start", "comfyui"]]},
+     "note": {"en": "Image and video on; all chat models off", "tr": "Görsel ve video açılır; sohbet modelleri kapanır"},
+     "steps": [["stop", "qwen4"], ["stop", "qwen4-gufo"], ["stop", "flash-next"], ["start", "comfyui"]]},
     {"id": "kapat", "all_off": true,
      "name": {"en": "Turn all off", "tr": "Hepsini kapat"},
      "note": {"en": "All Farm models, image/video and fast voice off; speech recognition, natural voice and Runner Control models stay on", "tr": "Tüm Çiftlik modelleri, görsel/video ve hızlı ses kapanır; ses tanıma, doğal ses ve Runner Control modelleri açık kalır"},
-     "steps": [["stop", "qwen4"], ["stop", "flash-next"], ["stop", "ocr"], ["stop", "comfyui"], ["stop", "tts-hizli"]]}
+     "steps": [["stop", "qwen4"], ["stop", "qwen4-gufo"], ["stop", "flash-next"], ["stop", "ocr"], ["stop", "comfyui"], ["stop", "tts-hizli"]]}
   ]
 }
