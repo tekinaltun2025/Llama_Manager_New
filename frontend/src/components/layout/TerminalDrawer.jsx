@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Terminal, ChevronUp, ChevronDown, Trash2, Download } from 'lucide-react';
 import { useModelStore } from '@/store';
+import { useT } from '@/lib/i18n';
 
 function lineClass(line) {
   const l = line.toLowerCase();
@@ -13,6 +14,7 @@ function lineClass(line) {
 
 export default function TerminalDrawer() {
   const { activeProcesses } = useModelStore();
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState('');
   const [lines, setLines] = useState([]);
@@ -51,9 +53,9 @@ export default function TerminalDrawer() {
           setLines((prev) => (prev.length > 2000 ? [...prev.slice(-1500), msg.line] : [...prev, msg.line]));
         } else if (msg.type === 'closed') {
           setConnected(false);
-          setLines((prev) => [...prev, '── süreç kapandı ──']);
+          setLines((prev) => [...prev, t('term.procClosed')]);
         } else if (msg.type === 'error') {
-          setLines((prev) => [...prev, `[hata] ${msg.message}`]);
+          setLines((prev) => [...prev, t('term.errorTag', { msg: msg.message })]);
         }
       } catch {
         /* ignore */
@@ -103,7 +105,7 @@ export default function TerminalDrawer() {
           className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
         >
           <Terminal className="h-3.5 w-3.5" />
-          <span className="font-medium">Canlı Terminal</span>
+          <span className="font-medium">{t('term.title')}</span>
           {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
         </button>
 
@@ -129,22 +131,22 @@ export default function TerminalDrawer() {
                   connected ? 'bg-emerald-400' : 'bg-neutral-500'
                 }`}
               />
-              {connected ? 'bağlı' : 'kapalı'}
+              {connected ? t('term.connected') : t('term.closed')}
             </span>
           </>
         ) : (
-          <span className="text-muted-foreground">çalışan süreç yok</span>
+          <span className="text-muted-foreground">{t('term.noProcess')}</span>
         )}
 
         <div className="flex-1" />
         {open && (
           <>
-            <span className="text-muted-foreground">{lines.length} satır</span>
+            <span className="text-muted-foreground">{t('term.lines', { n: lines.length })}</span>
             <button
               onClick={downloadLogs}
               disabled={lines.length === 0}
               className="p-1 text-muted-foreground hover:text-foreground disabled:opacity-40"
-              title="Logları indir"
+              title={t('term.download')}
             >
               <Download className="h-3.5 w-3.5" />
             </button>
@@ -152,7 +154,7 @@ export default function TerminalDrawer() {
               onClick={() => setLines([])}
               disabled={lines.length === 0}
               className="p-1 text-muted-foreground hover:text-foreground disabled:opacity-40"
-              title="Temizle"
+              title={t('term.clear')}
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -169,7 +171,7 @@ export default function TerminalDrawer() {
         >
           {lines.length === 0 ? (
             <div className="text-neutral-500">
-              {selected ? 'Log bekleniyor…' : 'Bir model yükleyin, loglar burada canlı akacak.'}
+              {selected ? t('term.waiting') : t('term.empty')}
             </div>
           ) : (
             lines.map((line, i) => (

@@ -16,10 +16,21 @@ import {
 } from 'lucide-react';
 import { ggufApi } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
+import { useT } from '@/lib/i18n';
+
+const ST = {
+  queued: 'gh.st.queued',
+  downloading: 'gh.st.downloading',
+  paused: 'gh.st.paused',
+  completed: 'gh.st.completed',
+  failed: 'gh.st.failed',
+  cancelled: 'gh.st.cancelled',
+};
 
 const hfPath = (name) => name.split('/').map(encodeURIComponent).join('/');
 
 function DownloadProgressBar({ download }) {
+  const { t } = useT();
   const [paused, setPaused] = useState(download.status === 'paused');
 
   const handlePauseResume = async () => {
@@ -54,7 +65,7 @@ function DownloadProgressBar({ download }) {
           <div className="text-xs text-muted-foreground">{download.model_id}</div>
         </div>
         <span className={`text-xs font-medium px-2 py-1 rounded-full border ${statusColor}`}>
-          {download.status}
+          {download.status in ST ? t(ST[download.status]) : download.status}
         </span>
       </div>
 
@@ -81,7 +92,7 @@ function DownloadProgressBar({ download }) {
             onClick={handlePauseResume}
             className="flex items-center gap-1 px-3 py-1.5 border rounded-md text-sm text-muted-foreground hover:bg-secondary"
           >
-            <Pause className="h-3 w-3" /> {paused ? 'Resume' : 'Pause'}
+            <Pause className="h-3 w-3" /> {paused ? t('gh.resume') : t('gh.pause')}
           </button>
         ) : null}
         {download.status === 'failed' ? (
@@ -91,7 +102,7 @@ function DownloadProgressBar({ download }) {
           onClick={handleCancel}
           className="px-3 py-1.5 border rounded-md text-sm text-muted-foreground hover:bg-secondary"
         >
-          <X className="h-3 w-3 mr-1" /> Cancel
+          <X className="h-3 w-3 mr-1" /> {t('common.cancel')}
         </button>
       </div>
     </div>
@@ -99,6 +110,7 @@ function DownloadProgressBar({ download }) {
 }
 
 export default function GGUFHub() {
+  const { t } = useT();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -144,7 +156,7 @@ export default function GGUFHub() {
     } catch (e) {
       console.error('HF search failed:', e);
       setSearchResults([]);
-      setSearchError(e.response?.data?.detail || 'Hugging Face araması başarısız oldu.');
+      setSearchError(e.response?.data?.detail || t('gh.errSearch'));
     } finally {
       setLoading(false);
     }
@@ -178,8 +190,7 @@ export default function GGUFHub() {
         <div>
           <h2 className="text-3xl font-bold">GGUF Hub</h2>
           <p className="text-muted-foreground">
-            Hugging Face üzerinden GGUF modelleri arayın, indirin ve yerel model
-            klasörünüzü yönetin.
+            {t('gh.intro')}
           </p>
         </div>
         <div className="flex gap-2">
@@ -187,7 +198,7 @@ export default function GGUFHub() {
             onClick={loadLocalModels}
             className="flex items-center gap-2 px-4 py-2 border rounded-md text-sm hover:bg-secondary"
           >
-            <RefreshCw className="h-4 w-4" /> Yenile
+            <RefreshCw className="h-4 w-4" /> {t('common.refresh')}
           </button>
         </div>
       </div>
@@ -196,8 +207,8 @@ export default function GGUFHub() {
       {downloads.length > 0 && (
         <section className="border rounded-lg p-6 bg-card">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold">İndirme Kuyruğu</h3>
-            <span className="text-xs text-muted-foreground">{downloads.length} aktif</span>
+            <h3 className="font-semibold">{t('gh.queue')}</h3>
+            <span className="text-xs text-muted-foreground">{t('gh.active', { n: downloads.length })}</span>
           </div>
           <div className="space-y-2">
             {downloads.map((d) => (
@@ -213,7 +224,7 @@ export default function GGUFHub() {
           <div className="flex gap-2 mb-6">
             <input
               type="text"
-              placeholder="HF'de GGUF ara (örn: llama-3, qwen, bartowski)"
+              placeholder={t('gh.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
@@ -224,21 +235,21 @@ export default function GGUFHub() {
               disabled={loading}
               className="px-6 py-2 border rounded-md text-sm bg-primary text-primary-foreground disabled:opacity-50"
             >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : ''} Ara
+              {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : ''} {t('gh.search')}
             </button>
           </div>
 
           <h3 className="font-semibold mb-3">
-            {searchedQuery ? 'Arama sonuçları' : 'En çok indirilenler'}
+            {searchedQuery ? t('gh.results') : t('gh.top')}
           </h3>
 
           <div className="space-y-2">
             {loading ? (
-              <p className="text-muted-foreground">Aranıyor...</p>
+              <p className="text-muted-foreground">{t('gh.searching')}</p>
             ) : searchError ? (
               <p className="text-destructive">{searchError}</p>
             ) : searchResults.length === 0 ? (
-              <p className="text-muted-foreground">Sonuç bulunamadı.</p>
+              <p className="text-muted-foreground">{t('gh.noResults')}</p>
             ) : (
               searchResults.map((m) => (
                 <div
@@ -254,23 +265,23 @@ export default function GGUFHub() {
                         target="_blank"
                         rel="noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        title="Hugging Face sayfası"
+                        title={t('gh.hfPage')}
                         className="text-primary"
                       >
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
-                    <span className="text-xs text-muted-foreground">{m.downloads} indirme</span>
+                    <span className="text-xs text-muted-foreground">{t('gh.downloadsCount', { n: m.downloads })}</span>
                   </div>
                   <div className="flex gap-1 mb-2">
-                    {m.tags?.slice(0, 3).map((t) => (
-                      <span key={t} className="text-xs px-1.5 py-0.5 border rounded text-muted-foreground">
-                        #{t}
+                    {m.tags?.slice(0, 3).map((tag) => (
+                      <span key={tag} className="text-xs px-1.5 py-0.5 border rounded text-muted-foreground">
+                        #{tag}
                       </span>
                     ))}
                   </div>
                   <div className="text-xs text-muted-foreground mb-2">
-                    {m.gguf_files.length} GGUF dosyası
+                    {t('gh.ggufFiles', { n: m.gguf_files.length })}
                   </div>
                   <button
                     onClick={(e) => {
@@ -279,7 +290,7 @@ export default function GGUFHub() {
                     }}
                     className="w-full px-3 py-1.5 border rounded-md text-sm text-primary hover:bg-primary/10"
                   >
-                    <Folder className="h-3 w-3 mr-1" /> Dosyaları görüntüle
+                    <Folder className="h-3 w-3 mr-1" /> {t('gh.viewFiles')}
                   </button>
                 </div>
               ))
@@ -291,15 +302,15 @@ export default function GGUFHub() {
         <section className="border rounded-lg p-6 bg-card col-span-1 lg:col-span-1 space-y-6">
           {selectedRepo ? (
             <>
-              <h3 className="font-semibold">Repo: {selectedRepo}</h3>
+              <h3 className="font-semibold">{t('gh.repo', { name: selectedRepo })}</h3>
               {!repoFiles ? (
-                <p className="text-muted-foreground">Yükleniyor...</p>
+                <p className="text-muted-foreground">{t('common.loading')}</p>
               ) : (
                 <>
-                  <h4 className="text-sm font-medium mb-2">Tekil GGUF Dosyaları</h4>
+                  <h4 className="text-sm font-medium mb-2">{t('gh.standalone')}</h4>
                   <div className="space-y-2 mb-6">
                     {repoFiles.standalone.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Tekil dosya yok.</p>
+                      <p className="text-xs text-muted-foreground">{t('gh.noStandalone')}</p>
                     ) : (
                       repoFiles.standalone.map((f) => (
                         <div
@@ -311,7 +322,7 @@ export default function GGUFHub() {
                             href={`https://huggingface.co/${selectedRepo}/resolve/main/${hfPath(f.filename)}`}
                             target="_blank"
                             rel="noreferrer"
-                            title="Doğrudan indirme bağlantısı"
+                            title={t('gh.directLink')}
                             className="text-primary mx-2"
                           >
                             <ExternalLink className="h-3 w-3" />
@@ -321,7 +332,7 @@ export default function GGUFHub() {
                             disabled={downloading}
                             className="px-3 py-1 border rounded-md text-xs text-primary hover:bg-primary/10 disabled:opacity-50"
                           >
-                            <Download className="h-3 w-3 mr-1" /> İndir
+                            <Download className="h-3 w-3 mr-1" /> {t('gh.download')}
                           </button>
                         </div>
                       ))
@@ -330,13 +341,13 @@ export default function GGUFHub() {
 
                   {repoFiles.split_groups.length > 0 && (
                     <>
-                      <h4 className="text-sm font-medium mb-2">Parçalı (Sharded) GGUF</h4>
+                      <h4 className="text-sm font-medium mb-2">{t('gh.sharded')}</h4>
                       <div className="space-y-2 mb-6">
                         {repoFiles.split_groups.map((g) => (
                           <div key={g.base} className="border p-2 rounded-md bg-secondary">
                             <div className="font-bold text-sm mb-1">{g.base}</div>
                             <div className="text-xs text-muted-foreground mb-2">
-                              {g.parts.length} parça
+                              {t('gh.parts', { n: g.parts.length })}
                             </div>
                             <div className="space-y-1 mb-2">
                               {g.parts.map((p) => (
@@ -356,7 +367,7 @@ export default function GGUFHub() {
                               disabled={downloading}
                               className="w-full px-3 py-1 border rounded-md text-xs text-primary hover:bg-primary/10 disabled:opacity-50"
                             >
-                              <Download className="h-3 w-3 mr-1" /> Parça 1'den başla
+                              <Download className="h-3 w-3 mr-1" /> {t('gh.startPart1')}
                             </button>
                           </div>
                         ))}
@@ -369,15 +380,15 @@ export default function GGUFHub() {
                 onClick={() => setSelectedRepo(null)}
                 className="w-full px-4 py-2 border rounded-md text-sm text-muted-foreground hover:bg-secondary"
               >
-                <X className="h-3 w-3 mr-1" /> Kapat
+                <X className="h-3 w-3 mr-1" /> {t('gh.close')}
               </button>
             </>
           ) : (
             <>
-              <h3 className="font-semibold">Yerel Modeller</h3>
+              <h3 className="font-semibold">{t('gh.localModels')}</h3>
               <div className="space-y-2">
                 {localModels.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">Yerel GGUF dosyası bulunamadı.</p>
+                  <p className="text-xs text-muted-foreground">{t('gh.noLocal')}</p>
                 ) : (
                   localModels.map((m) => (
                     <div key={m.name} className="flex items-center justify-between p-2 bg-secondary rounded text-sm">

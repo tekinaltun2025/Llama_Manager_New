@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from typing import List, Optional
 
 from app.services.studio_manager import studio_manager
+from app.i18n import L
 
 router = APIRouter(prefix="/api/studio", tags=["studio"])
 
@@ -70,7 +71,7 @@ async def list_jobs():
 async def get_job(job_id: str, lines: int = 200):
     job = studio_manager.get_job(job_id)
     if not job:
-        raise HTTPException(status_code=404, detail="İş bulunamadı")
+        raise HTTPException(status_code=404, detail=L("Job not found", "İş bulunamadı"))
     data = job.to_dict(include_output=False)
     data["output"] = job.output[-lines:]
     return data
@@ -79,7 +80,7 @@ async def get_job(job_id: str, lines: int = 200):
 @router.post("/jobs/{job_id}/cancel")
 async def cancel_job(job_id: str):
     if not studio_manager.cancel_job(job_id):
-        raise HTTPException(status_code=400, detail="İş iptal edilemedi")
+        raise HTTPException(status_code=400, detail=L("Job could not be cancelled", "İş iptal edilemedi"))
     return {"status": "cancelled"}
 
 
@@ -91,16 +92,16 @@ async def list_devices():
 @router.get("/methods")
 async def get_quantization_methods():
     return [
-        {"id": "Q2_K", "bpw": 2.6, "note": "en küçük, kalite kaybı yüksek"},
-        {"id": "Q3_K_S", "bpw": 3.4, "note": "çok küçük"},
-        {"id": "Q3_K_M", "bpw": 3.9, "note": "küçük/dengeli"},
-        {"id": "Q3_K_L", "bpw": 4.3, "note": "küçük, daha iyi kalite"},
-        {"id": "Q4_0", "bpw": 4.5, "note": "klasik 4-bit"},
-        {"id": "Q4_K_S", "bpw": 4.6, "note": "hızlı"},
-        {"id": "Q4_K_M", "bpw": 4.9, "note": "önerilen denge"},
-        {"id": "Q5_K_S", "bpw": 5.5, "note": "yüksek kalite"},
-        {"id": "Q5_K_M", "bpw": 5.7, "note": "çok yüksek kalite"},
-        {"id": "Q6_K", "bpw": 6.6, "note": "neredeyse kayıpsız"},
-        {"id": "Q8_0", "bpw": 8.5, "note": "arşiv / referans"},
-        {"id": "F16", "bpw": 16.0, "note": "yarım duyarlılık"},
+        {"id": "Q2_K", "bpw": 2.6, "note": L("smallest, high quality loss", "en küçük, kalite kaybı yüksek")},
+        {"id": "Q3_K_S", "bpw": 3.4, "note": L("very small", "çok küçük")},
+        {"id": "Q3_K_M", "bpw": 3.9, "note": L("small/balanced", "küçük/dengeli")},
+        {"id": "Q3_K_L", "bpw": 4.3, "note": L("small, better quality", "küçük, daha iyi kalite")},
+        {"id": "Q4_0", "bpw": 4.5, "note": L("classic 4-bit", "klasik 4-bit")},
+        {"id": "Q4_K_S", "bpw": 4.6, "note": L("fast", "hızlı")},
+        {"id": "Q4_K_M", "bpw": 4.9, "note": L("recommended balance", "önerilen denge")},
+        {"id": "Q5_K_S", "bpw": 5.5, "note": L("high quality", "yüksek kalite")},
+        {"id": "Q5_K_M", "bpw": 5.7, "note": L("very high quality", "çok yüksek kalite")},
+        {"id": "Q6_K", "bpw": 6.6, "note": L("nearly lossless", "neredeyse kayıpsız")},
+        {"id": "Q8_0", "bpw": 8.5, "note": L("archive / reference", "arşiv / referans")},
+        {"id": "F16", "bpw": 16.0, "note": L("half precision", "yarım duyarlılık")},
     ]

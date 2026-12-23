@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useModelStore } from '@/store';
+import { useT, getLang } from '@/lib/i18n';
 import {
   runnerApi,
   modelsApi,
@@ -23,10 +24,10 @@ import {
 } from '@/lib/api';
 
 const SAMPLING_PRESETS = [
-  { name: 'Default', params: { temperature: 0.8, top_k: 40, top_p: 0.95, repeat_penalty: 1.1 } },
-  { name: 'Creative', params: { temperature: 1.2, top_k: 0, top_p: 0.9, repeat_penalty: 1.05 } },
-  { name: 'Precise', params: { temperature: 0.3, top_k: 10, top_p: 0.8, repeat_penalty: 1.2 } },
-  { name: 'Code', params: { temperature: 0.6, top_k: 40, top_p: 0.95, repeat_penalty: 1.1 } },
+  { name: 'Default', label: 'rc.samp.Default', params: { temperature: 0.8, top_k: 40, top_p: 0.95, repeat_penalty: 1.1 } },
+  { name: 'Creative', label: 'rc.samp.Creative', params: { temperature: 1.2, top_k: 0, top_p: 0.9, repeat_penalty: 1.05 } },
+  { name: 'Precise', label: 'rc.samp.Precise', params: { temperature: 0.3, top_k: 10, top_p: 0.8, repeat_penalty: 1.2 } },
+  { name: 'Code', label: 'rc.samp.Code', params: { temperature: 0.6, top_k: 40, top_p: 0.95, repeat_penalty: 1.1 } },
 ];
 
 function SliderRow({ label, value, onChange, min, max, step, unit = '' }) {
@@ -64,6 +65,8 @@ function NumberInput({ value, onChange, placeholder }) {
 }
 
 export default function RunnerControl() {
+  const { t } = useT();
+  const stLabel = (s) => (['running', 'loading', 'error', 'stopped'].includes(s) ? t('rc.st.' + s) : s);
   const { availableModels, setAvailableModels, activeProcesses, setActiveProcesses } = useModelStore();
   const [loadingModels, setLoadingModels] = useState(false);
   const [selectedModel, setSelectedModel] = useState(null);
@@ -124,7 +127,7 @@ export default function RunnerControl() {
 
   const loadPresets = async () => {
     try {
-      const res = await runnerApi.listPresets ? await runnerApi.listPresets() : await fetch('/api/runner/presets').then(r => r.json());
+      const res = await runnerApi.listPresets ? await runnerApi.listPresets() : await fetch('/api/runner/presets', { headers: { 'X-Lang': getLang() } }).then(r => r.json());
       setPresets(res.data || res);
     } catch (e) {
       console.error('Failed to load presets:', e);
@@ -154,7 +157,7 @@ export default function RunnerControl() {
       setPreviewCommand(res.data);
       setShowPreview(true);
     } catch (e) {
-      alert('Preview failed: ' + (e.response?.data?.detail || e.message));
+      alert(t('rc.previewFailed', { msg: e.response?.data?.detail || e.message }));
     } finally {
       setPreviewLoading(false);
     }
@@ -167,7 +170,7 @@ export default function RunnerControl() {
       setActiveProcesses([...activeProcesses, res.data]);
       setSelectedModel(null);
     } catch (e) {
-      alert('Failed to load model: ' + (e.response?.data?.detail || e.message));
+      alert(t('rc.loadFailed', { msg: e.response?.data?.detail || e.message }));
     }
   };
 
@@ -177,7 +180,7 @@ export default function RunnerControl() {
       await runnerApi.unloadModel(fileName);
       setActiveProcesses(activeProcesses.filter((p) => p.model_path !== modelPath));
     } catch (e) {
-      alert('Failed to unload: ' + (e.response?.data?.detail || e.message));
+      alert(t('rc.unloadFailed', { msg: e.response?.data?.detail || e.message }));
     }
   };
 
@@ -189,7 +192,7 @@ export default function RunnerControl() {
       setPresets([...presets, res.data]);
       setNewPresetName('');
     } catch (e) {
-      alert('Failed to save preset: ' + (e.response?.data?.detail || e.message));
+      alert(t('rc.savePresetFailed', { msg: e.response?.data?.detail || e.message }));
     } finally {
       setSavingPreset(false);
     }
@@ -200,17 +203,17 @@ export default function RunnerControl() {
       const res = await runnerApi.loadFromPreset(presetName, selectedModel?.name || '');
       setActiveProcesses([...activeProcesses, res.data]);
     } catch (e) {
-      alert('Failed to load from preset: ' + (e.response?.data?.detail || e.message));
+      alert(t('rc.presetLoadFailed', { msg: e.response?.data?.detail || e.message }));
     }
   };
 
   const handleDeletePreset = async (name) => {
-    if (!window.confirm(`Delete preset "${name}"?`)) return;
+    if (!window.confirm(t('rc.deleteConfirm', { name }))) return;
     try {
       await runnerApi.deletePreset(name);
       setPresets(presets.filter((p) => p.name !== name));
     } catch (e) {
-      alert('Failed to delete preset');
+      alert(t('rc.deleteFailed'));
     }
   };
 
@@ -220,8 +223,7 @@ export default function RunnerControl() {
         <div>
           <h2 className="text-3xl font-bold">Runner Control</h2>
           <p className="text-muted-foreground">
-            llama-server süreçlerini başlatın, izleyin ve yönetin. Tüm CLI bayrakları
-            kullanılabilir; presetlerle yapılandırmaları kaydedebilirsiniz.
+            {t('rc.intro')}
           </p>
         </div>
         <div className="flex gap-2">
@@ -229,7 +231,7 @@ export default function RunnerControl() {
             onClick={loadAvailableModels}
             className="flex items-center gap-2 px-4 py-2 border rounded-md text-sm hover:bg-secondary"
           >
-            <RefreshCw className="h-4 w-4" /> Yenile
+            <RefreshCw className="h-4 w-4" /> {t('common.refresh')}
           </button>
         </div>
       </div>
@@ -237,11 +239,11 @@ export default function RunnerControl() {
       {/* Active processes */}
       <section className="border rounded-lg p-5 bg-card">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold">Aktif Süreçler</h3>
-          <span className="text-xs text-muted-foreground">{activeProcesses.length} aktif</span>
+          <h3 className="font-semibold">{t('rc.activeProcesses')}</h3>
+          <span className="text-xs text-muted-foreground">{t('gh.active', { n: activeProcesses.length })}</span>
         </div>
         {activeProcesses.length === 0 ? (
-          <p className="text-muted-foreground text-center py-6">Çalışan model süreci yok.</p>
+          <p className="text-muted-foreground text-center py-6">{t('rc.noProcess')}</p>
         ) : (
           <div className="space-y-3">
             {activeProcesses.map((proc) => (
@@ -251,7 +253,7 @@ export default function RunnerControl() {
                   <p className="text-sm text-muted-foreground">
                     PID: {proc.pid} | Port: {proc.port} |{' '}
                     <span className={`font-semibold ${proc.status === 'running' ? 'text-green-400' : proc.status === 'loading' ? 'text-yellow-400' : 'text-red-400'}`}>
-                      {proc.status}
+                      {stLabel(proc.status)}
                     </span>
                   </p>
                   <div className="text-xs text-muted-foreground mt-1">
@@ -263,7 +265,7 @@ export default function RunnerControl() {
                     onClick={() => handleUnload(proc.model_path)}
                     className="px-3 py-1.5 border border-destructive text-destructive rounded-md text-sm hover:bg-destructive/10"
                   >
-                    <Square className="h-3 w-3 mr-1" /> Durdur
+                    <Square className="h-3 w-3 mr-1" /> {t('common.stop')}
                   </button>
                 </div>
               </div>
@@ -277,13 +279,13 @@ export default function RunnerControl() {
         {/* Left column: Model list + presets */}
         <div className="lg:col-span-4 space-y-6">
           <section className="border rounded-lg p-5 bg-card">
-            <h3 className="font-semibold mb-4">Yerel Modeller</h3>
+            <h3 className="font-semibold mb-4">{t('rc.localModels')}</h3>
             {loadingModels ? (
               <div className="flex items-center justify-center py-4">
                 <Loader2 className="h-5 w-5 animate-spin" />
               </div>
             ) : availableModels.length === 0 ? (
-              <p className="text-xs text-muted-foreground text-center py-4">GGUF dosyası yok.</p>
+              <p className="text-xs text-muted-foreground text-center py-4">{t('rc.noGguf')}</p>
             ) : (
               <div className="space-y-2">
                 {availableModels.map((m) => (
@@ -305,7 +307,7 @@ export default function RunnerControl() {
                     <div className="text-xs text-muted-foreground mt-1">
                       {/* Meta veri okunamıyorsa "?" basmak yerine hiç yazmayız */}
                       {m.metadata?.block_count
-                        ? `${m.metadata.block_count} katman`
+                        ? t('rc.layers', { n: m.metadata.block_count })
                         : null}
                       {m.metadata?.block_count && m.metadata?.context_length ? ' • ' : ''}
                       {m.metadata?.context_length ? `${m.metadata.context_length} ctx` : null}
@@ -315,7 +317,7 @@ export default function RunnerControl() {
                     </div>
                     {isModelLoaded(m.name) && (
                       <span className="text-xs text-success mt-1 flex items-center gap-1">
-                        <Play className="h-3 w-3" /> Yüklü
+                        <Play className="h-3 w-3" /> {t('rc.loadedTag')}
                       </span>
                     )}
                   </div>
@@ -325,10 +327,10 @@ export default function RunnerControl() {
           </section>
 
           <section className="border rounded-lg p-5 bg-card">
-            <h3 className="font-semibold mb-4">Presetler</h3>
+            <h3 className="font-semibold mb-4">{t('rc.presets')}</h3>
             <div className="space-y-2 mb-4">
               {presets.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Kayıtlı preset yok.</p>
+                <p className="text-xs text-muted-foreground">{t('rc.noPresets')}</p>
               ) : (
                 presets.map((p) => (
                   <div key={p.name} className="flex items-center justify-between p-2 bg-secondary rounded text-sm">
@@ -348,7 +350,7 @@ export default function RunnerControl() {
             <div className="space-y-2">
               <input
                 type="text"
-                placeholder="Preset adı..."
+                placeholder={t('rc.presetName')}
                 value={newPresetName}
                 onChange={(e) => setNewPresetName(e.target.value)}
                 className="w-full px-3 py-2 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary"
@@ -358,7 +360,7 @@ export default function RunnerControl() {
                 disabled={savingPreset || !newPresetName.trim()}
                 className="w-full px-4 py-2 border rounded-md text-sm bg-primary text-primary-foreground disabled:opacity-50"
               >
-                {savingPreset ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}Kaydet
+                {savingPreset ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}{t('rc.save')}
               </button>
             </div>
           </section>
@@ -370,18 +372,18 @@ export default function RunnerControl() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <section className="border rounded-lg p-5 bg-card col-span-1 md:col-span-2">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold">Başlatma Bayrakları</h3>
+                <h3 className="font-semibold">{t('rc.launchFlags')}</h3>
                 <button
                   onClick={handleGeneratePreview}
                   disabled={previewLoading || !selectedModel}
                   className="flex items-center gap-1 px-3 py-1.5 border rounded-md text-xs text-primary hover:bg-primary/10 disabled:opacity-50"
                 >
-                  <Code className="h-3 w-3" /> Komut Önizlemesi
+                  <Code className="h-3 w-3" /> {t('rc.cmdPreview')}
                 </button>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <SliderRow
-                  label="Bağlam (n_ctx)"
+                  label={t('rc.ctx')}
                   value={params.n_ctx}
                   onChange={v => handleParamChange('n_ctx', v)}
                   min={512}
@@ -389,7 +391,7 @@ export default function RunnerControl() {
                   step={512}
                 />
                 <SliderRow
-                  label="GPU Katmanı (n_gpu_layers)"
+                  label={t('rc.gpuLayers')}
                   value={params.n_gpu_layers}
                   onChange={v => handleParamChange('n_gpu_layers', v)}
                   min={0}
@@ -397,7 +399,7 @@ export default function RunnerControl() {
                   step={1}
                 />
                 <SliderRow
-                  label="CPU İş Parçacığı (n_threads)"
+                  label={t('rc.threads')}
                   value={params.n_threads}
                   onChange={v => handleParamChange('n_threads', v)}
                   min={1}
@@ -405,7 +407,7 @@ export default function RunnerControl() {
                   step={1}
                 />
                 <SliderRow
-                  label="Batch (n_batch)"
+                  label={t('rc.batch')}
                   value={params.n_batch}
                   onChange={v => handleParamChange('n_batch', v)}
                   min={64}
@@ -452,7 +454,7 @@ export default function RunnerControl() {
             </section>
 
             <section className="border rounded-lg p-5 bg-card col-span-1 md:col-span-2">
-              <h3 className="font-semibold mb-4">Örnekleme (Sampling)</h3>
+              <h3 className="font-semibold mb-4">{t('rc.sampling')}</h3>
               <div className="flex gap-2 mb-4">
                 {SAMPLING_PRESETS.map((p) => (
                   <button
@@ -460,7 +462,7 @@ export default function RunnerControl() {
                     onClick={() => handleApplySamplingPreset(p)}
                     className="px-3 py-1.5 border rounded-md text-xs text-muted-foreground hover:bg-primary/10 hover:text-primary"
                   >
-                    {p.name}
+                    {t(p.label)}
                   </button>
                 ))}
               </div>
@@ -536,14 +538,14 @@ export default function RunnerControl() {
                 </div>
               </div>
               <div className="mt-4 space-y-2">
-                <label className="text-xs text-muted-foreground block mb-1">Stop dizileri (virgülle ayrılmış)</label>
+                <label className="text-xs text-muted-foreground block mb-1">{t('rc.stopSeqs')}</label>
                 <input
                   type="text"
                   value={params.stop.join(',')}
                   onChange={(e) =>
                     handleParamChange('stop', e.target.value.split(',').map(s => s.trim()).filter(Boolean))
                   }
-                  placeholder="örn: \n, <|eot_id|>, <|end|>"
+                  placeholder={t('rc.stopPlaceholder')}
                   className="w-full px-3 py-2 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
@@ -553,15 +555,15 @@ export default function RunnerControl() {
           {/* Action button */}
           <div className="border rounded-lg p-6 bg-card">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold">Modeli Başlat</h3>
+              <h3 className="font-semibold">{t('rc.startModel')}</h3>
               {selectedModel && (
                 <span className="text-xs text-muted-foreground">
-                  {selectedModel.name} ({selectedModel.size_bytes} bytes)
+                  {t('rc.bytes', { name: selectedModel.name, n: selectedModel.size_bytes })}
                 </span>
               )}
             </div>
             {!selectedModel ? (
-              <p className="text-muted-foreground text-center py-6">Yukarıdan bir model seçin.</p>
+              <p className="text-muted-foreground text-center py-6">{t('rc.pickAbove')}</p>
             ) : (
               <button
                 onClick={handleLoadModel}
@@ -569,10 +571,10 @@ export default function RunnerControl() {
                 className="w-full px-6 py-3 border rounded-md text-lg font-medium bg-primary text-primary-foreground disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isModelLoaded(selectedModel.name) ? (
-                  'Zaten Yüklü'
+                  t('rc.alreadyLoaded')
                 ) : (
                   <span className="inline-flex items-center justify-center">
-                    <Play className="h-4 w-4 mr-2" /> Başlat
+                    <Play className="h-4 w-4 mr-2" /> {t('common.start')}
                   </span>
                 )}
               </button>
@@ -586,7 +588,7 @@ export default function RunnerControl() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-card border rounded-lg p-6 max-w-2xl w-full max-h-[80vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold">Komut Önizlemesi</h3>
+              <h3 className="font-bold">{t('rc.cmdPreview')}</h3>
               <button
                 onClick={() => setShowPreview(false)}
                 className="p-1 hover:bg-accent rounded"
@@ -595,7 +597,7 @@ export default function RunnerControl() {
               </button>
             </div>
             <div className="mb-4 text-muted-foreground text-sm">
-              Bu komut llama-server'a gönderilecektir:
+              {t('rc.willSend')}
             </div>
             <div className="bg-muted p-4 rounded font-mono text-xs overflow-x-auto mb-4 border">
               {previewCommand.command_string}
@@ -605,14 +607,14 @@ export default function RunnerControl() {
                 onClick={() => setShowPreview(false)}
                 className="px-4 py-2 border rounded-md text-sm"
               >
-                Kapat
+                {t('common.close')}
               </button>
               <button
                 onClick={handleLoadModel}
                 disabled={isModelLoaded(selectedModel?.name || '')}
                 className="ml-2 px-4 py-2 border rounded-md text-sm bg-primary text-primary-foreground disabled:opacity-50"
               >
-                Başlat
+                {t('common.start')}
               </button>
             </div>
           </div>

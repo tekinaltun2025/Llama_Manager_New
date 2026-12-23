@@ -26,6 +26,7 @@ from app.models.schemas import (
     SavePresetRequest,
     CommandPreviewResponse,
 )
+from app.i18n import L
 
 
 @lru_cache(maxsize=4)
@@ -95,7 +96,7 @@ class ProcessManager:
         while port in self._used_ports or not self._port_is_free(port):
             port += 1
             if port > settings.LLAMA_SERVER_PORT_START + 200:
-                raise RuntimeError("Boş port bulunamadı (9001-9201 aralığı dolu)")
+                raise RuntimeError(L("No free port found (range 9001-9201 is full)", "Boş port bulunamadı (9001-9201 aralığı dolu)"))
         return port
 
     async def adopt_existing(self) -> List[str]:
@@ -300,7 +301,7 @@ class ProcessManager:
 
         model_path = os.path.join(settings.MODELS_DIR, model_name)
         if not os.path.exists(model_path):
-            raise FileNotFoundError(f"Model file not found: {model_path}")
+            raise FileNotFoundError(L(f"Model file not found: {model_path}", f"Model dosyası bulunamadı: {model_path}"))
 
         port = self._get_next_available_port()
         log_file_path = os.path.join(self._log_dir, f"{model_name}_{port}.log")
@@ -361,7 +362,7 @@ class ProcessManager:
     async def restart_model(self, model_name: str) -> ActiveModelProcess:
         """Süreci durdurup yeniden başlatır."""
         if model_name not in self.active_processes:
-            raise ValueError(f"{model_name} çalışmıyor, yeniden başlatılamaz")
+            raise ValueError(L(f"{model_name} is not running, cannot restart", f"{model_name} çalışmıyor, yeniden başlatılamaz"))
         # unload_model kaydı siler; parametreleri önceden al.
         saved_params = self.active_processes[model_name].params
         await self.unload_model(model_name)

@@ -14,6 +14,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { ggufApi, studioApi } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 
 function Card({ children, className = '' }) {
   return <div className={`rounded-xl border border-border bg-card p-5 ${className}`}>{children}</div>;
@@ -39,6 +40,7 @@ const statusStyle = {
 };
 
 function JobLog({ job }) {
+  const { t } = useT();
   const ref = useRef(null);
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
@@ -50,24 +52,25 @@ function JobLog({ job }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-xs">
-        <span className={`font-medium ${statusStyle[job.status] || ''}`}>{job.status}</span>
+        <span className={`font-medium ${statusStyle[job.status] || ''}`}>{statusStyle[job.status] ? t('st.job.' + job.status) : job.status}</span>
         <span className="text-muted-foreground font-mono">{job.id}</span>
         {job.exit_code !== null && job.exit_code !== undefined && (
           <span className="text-muted-foreground">· exit {job.exit_code}</span>
         )}
-        <span className="text-muted-foreground">{lines.length} satır</span>
+        <span className="text-muted-foreground">{t('st.lines', { n: lines.length })}</span>
       </div>
       <pre
         ref={ref}
         className="max-h-72 overflow-auto rounded-lg bg-black/40 p-3 text-[11px] leading-relaxed font-mono whitespace-pre-wrap text-foreground/90"
       >
-{lines.length ? lines.join('\n') : '(çıktı bekleniyor…)'}
+{lines.length ? lines.join('\n') : t('st.waitOutput')}
       </pre>
     </div>
   );
 }
 
 export default function Studio() {
+  const { t } = useT();
   const [models, setModels] = useState([]);
   const [selected, setSelected] = useState('');
   const [methods, setMethods] = useState([]);
@@ -102,7 +105,7 @@ export default function Studio() {
       setModels(list);
       setSelected((prev) => prev || list[0]?.path || '');
     } catch (e) {
-      setError('Model listesi alınamadı: ' + (e?.message || 'hata'));
+      setError(t('st.errList', { msg: e?.message || t('st.errGeneric') }));
     }
   }, []);
 
@@ -200,14 +203,14 @@ export default function Studio() {
             <Boxes className="w-6 h-6 text-primary" /> Quantize & Bench
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            llama-quantize ile model küçültme, llama-bench ile gerçek hız ölçümü.
+            {t('st.intro')}
           </p>
         </div>
         <button
           onClick={loadModels}
           className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-secondary"
         >
-          <RefreshCw className="w-4 h-4" /> Yenile
+          <RefreshCw className="w-4 h-4" /> {t('common.refresh')}
         </button>
       </div>
 
@@ -219,13 +222,13 @@ export default function Studio() {
       )}
 
       <Card>
-        <label className="text-sm font-medium">Kaynak model</label>
+        <label className="text-sm font-medium">{t('st.sourceModel')}</label>
         <select
           value={selected}
           onChange={(e) => setSelected(e.target.value)}
           className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono"
         >
-          <option value="">— model seç —</option>
+          <option value="">{t('arena.selectModel')}</option>
           {models.map((m) => (
             <option key={m.path} value={m.path}>
               {m.name} — {m.size_bytes ? (m.size_bytes / 1e9).toFixed(2) + ' GB' : '?'}
@@ -237,12 +240,12 @@ export default function Studio() {
           <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-2">
             <Stat label="Model" value={current.name} />
             <Stat
-              label="Boyut"
+              label={t('st.size')}
               value={current.size_bytes ? (current.size_bytes / 1e9).toFixed(2) : '—'}
               unit="GB"
             />
-            <Stat label="Yol" value={<span className="break-all">{current.path}</span>} />
-            <Stat label="Cihaz" value={devices.length ? devices.join(' · ') : 'CPU'} />
+            <Stat label={t('st.path')} value={<span className="break-all">{current.path}</span>} />
+            <Stat label={t('st.device')} value={devices.length ? devices.join(' · ') : 'CPU'} />
           </div>
         )}
       </Card>
@@ -256,13 +259,13 @@ export default function Studio() {
           </div>
 
           <div className="space-y-1">
-            <label className="text-sm text-muted-foreground">Quantization türü</label>
+            <label className="text-sm text-muted-foreground">{t('st.quantType')}</label>
             <select
               value={method}
               onChange={(e) => setMethod(e.target.value)}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
             >
-              {(methods.length ? methods : [{ id: 'Q4_K_M', bpw: 4.9, note: 'önerilen' }]).map((m) => (
+              {(methods.length ? methods : [{ id: 'Q4_K_M', bpw: 4.9, note: t('st.recommended') }]).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.id} — {m.bpw} bpw, {m.note}
                 </option>
@@ -271,7 +274,7 @@ export default function Studio() {
           </div>
 
           <div className="space-y-1">
-            <label className="text-sm text-muted-foreground">Çıktı dosya adı</label>
+            <label className="text-sm text-muted-foreground">{t('st.outName')}</label>
             <input
               value={outputName}
               onChange={(e) => setOutputName(e.target.value)}
@@ -280,7 +283,7 @@ export default function Studio() {
           </div>
 
           <div className="space-y-1">
-            <label className="text-sm text-muted-foreground">Thread</label>
+            <label className="text-sm text-muted-foreground">{t('st.thread')}</label>
             <input
               type="number"
               min={1}
@@ -294,11 +297,11 @@ export default function Studio() {
           <div className="grid grid-cols-2 gap-2 text-xs">
             {[
               ['allowRequant', 'allow_requantize', allowRequant, setAllowRequant,
-                'zaten nicemlenmiş tensörlere izin ver'],
+                t('st.hint.requant')],
               ['leaveOutput', 'leave_output_tensor', leaveOutput, setLeaveOutput,
-                'output.weight nicemlenmesin'],
-              ['pure', 'pure', pure, setPure, 'tek tür (k-karışım yok)'],
-              ['dryRun', 'dry_run', dryRun, setDryRun, 'sadece simüle et'],
+                t('st.hint.leaveOut')],
+              ['pure', 'pure', pure, setPure, t('st.hint.pure')],
+              ['dryRun', 'dry_run', dryRun, setDryRun, t('st.hint.dry')],
             ].map(([key, label, value, setter, hint]) => (
               <label
                 key={key}
@@ -318,8 +321,7 @@ export default function Studio() {
 
           <p className="text-xs text-muted-foreground flex items-start gap-1.5">
             <Clock className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-            CPU üzerinde çalışır; model boyutuna göre dakikalar sürer. Çıktı, kaynak
-            modelle aynı klasöre yazılır.
+            {t('st.cpuNote')}
           </p>
 
           <button
@@ -328,9 +330,9 @@ export default function Studio() {
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-40"
           >
             {busy && job?.kind === 'quantize' ? (
-              <><Loader2 className="w-4 h-4 animate-spin" /> Quantize ediliyor…</>
+              <><Loader2 className="w-4 h-4 animate-spin" /> {t('st.quantizing')}</>
             ) : (
-              <><Play className="w-4 h-4" /> Quantize Başlat</>
+              <><Play className="w-4 h-4" /> {t('st.startQuant')}</>
             )}
           </button>
         </Card>
@@ -345,7 +347,7 @@ export default function Studio() {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <label className="text-xs text-muted-foreground flex items-center gap-1">
-                <Cpu className="w-3 h-3" /> Thread
+                <Cpu className="w-3 h-3" /> {t('st.thread')}
               </label>
               <input type="number" min={1} max={128} value={threads}
                 onChange={(e) => setThreads(parseInt(e.target.value) || 1)}
@@ -353,7 +355,7 @@ export default function Studio() {
             </div>
             <div className="space-y-1">
               <label className="text-xs text-muted-foreground flex items-center gap-1">
-                <HardDrive className="w-3 h-3" /> GPU katmanı (-ngl)
+                <HardDrive className="w-3 h-3" /> {t('st.ngl')}
               </label>
               <input type="number" min={0} max={999} value={ngl}
                 onChange={(e) => setNgl(parseInt(e.target.value) || 0)}
@@ -372,7 +374,7 @@ export default function Studio() {
                 className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-mono" />
             </div>
             <div className="space-y-1 col-span-2">
-              <label className="text-xs text-muted-foreground">Tekrar (repetition)</label>
+              <label className="text-xs text-muted-foreground">{t('st.repetition')}</label>
               <input type="number" min={1} max={10} value={reps}
                 onChange={(e) => setReps(parseInt(e.target.value) || 1)}
                 className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-mono" />
@@ -380,7 +382,7 @@ export default function Studio() {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            pp = prompt işleme, tg = token üretimi (t/s). Yüksek değer daha hızlıdır.
+            {t('st.ppTg')}
           </p>
 
           <button
@@ -389,9 +391,9 @@ export default function Studio() {
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-40"
           >
             {busy && job?.kind === 'bench' ? (
-              <><Loader2 className="w-4 h-4 animate-spin" /> Ölçülüyor…</>
+              <><Loader2 className="w-4 h-4 animate-spin" /> {t('st.measuring')}</>
             ) : (
-              <><Play className="w-4 h-4" /> Benchmark Çalıştır</>
+              <><Play className="w-4 h-4" /> {t('st.runBench')}</>
             )}
           </button>
         </Card>
@@ -400,7 +402,7 @@ export default function Studio() {
       {benchRows.length > 0 && (
         <Card>
           <h2 className="font-medium mb-3 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Sonuçlar
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" /> {t('st.results')}
             {benchMeta.model_type && (
               <span className="ml-2 text-xs font-normal text-muted-foreground font-mono">
                 {benchMeta.model_type} · {benchMeta.backends} · {benchMeta.build_number}
@@ -409,21 +411,21 @@ export default function Studio() {
           </h2>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
-            <Stat label="Prompt işleme (pp)" value={benchSummary.pp_ts ?? '—'} unit="t/s" />
-            <Stat label="Token üretimi (tg)" value={benchSummary.tg_ts ?? '—'} unit="t/s" />
+            <Stat label={t('st.pp')} value={benchSummary.pp_ts ?? '—'} unit="t/s" />
+            <Stat label={t('st.tg')} value={benchSummary.tg_ts ?? '—'} unit="t/s" />
             <Stat label="CPU" value={<span className="text-[11px]">{benchMeta.cpu_info || '—'}</span>} />
-            <Stat label="GPU" value={<span className="text-[11px]">{benchMeta.gpu_info || 'yok'}</span>} />
+            <Stat label="GPU" value={<span className="text-[11px]">{benchMeta.gpu_info || t('st.none')}</span>} />
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-xs text-muted-foreground border-b border-border">
                 <tr>
-                  <th className="text-left py-2 font-medium">Test</th>
+                  <th className="text-left py-2 font-medium">{t('st.test')}</th>
                   <th className="text-left py-2 font-medium">Model</th>
                   <th className="text-right py-2 font-medium">n_prompt</th>
                   <th className="text-right py-2 font-medium">n_gen</th>
-                  <th className="text-right py-2 font-medium">Hız (t/s)</th>
+                  <th className="text-right py-2 font-medium">{t('st.speed')}</th>
                   <th className="text-right py-2 font-medium">± std</th>
                   <th className="text-left py-2 font-medium pl-4">Backend</th>
                 </tr>
@@ -450,14 +452,14 @@ export default function Studio() {
         <Card className="space-y-3">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">
-              {job.kind === 'quantize' ? 'Quantize' : 'Benchmark'} çıktısı
+              {t('st.output', { kind: job.kind === 'quantize' ? 'Quantize' : 'Benchmark' })}
             </span>
             {busy && (
               <button
                 onClick={cancel}
                 className="ml-auto flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs hover:bg-secondary"
               >
-                <Ban className="w-3.5 h-3.5" /> İptal
+                <Ban className="w-3.5 h-3.5" /> {t('common.cancel')}
               </button>
             )}
             {job.status === 'failed' && job.error && (

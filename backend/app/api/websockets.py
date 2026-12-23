@@ -44,7 +44,7 @@ async def websocket_logs(websocket: WebSocket, model_name: str):
 
     proc = process_manager.get_process_by_model(model_name)
     if not proc:
-        await websocket.send_json({"type": "error", "message": f"'{model_name}' yüklü değil."})
+        await websocket.send_json({"type": "error", "message": f"'{model_name}' is not loaded."})
         await websocket.close()
         return
 

@@ -1,6 +1,11 @@
 import axios from 'axios';
+import { getLang } from '@/lib/i18n';
 
 const api = axios.create({ baseURL: '/api' });
+api.interceptors.request.use((config) => {
+  config.headers['X-Lang'] = getLang();
+  return config;
+});
 
 // Models API
 export const modelsApi = {

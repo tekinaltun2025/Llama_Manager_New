@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from app.config import settings
 from app.models.schemas import LlamaServerParams, ModelStatus
 from app.services.process_manager import process_manager
+from app.i18n import L
 
 router = APIRouter(prefix="/api/arena", tags=["arena"])
 
@@ -54,24 +55,24 @@ async def _ensure_running(model_name: str, req: CompareRequest):
         pass  # aşağıdaki bekleme döngüsüne düş
     else:
         if not req.auto_load:
-            raise HTTPException(status_code=404, detail=f"{model_name} yüklü değil (auto_load=false)")
+            raise HTTPException(status_code=404, detail=L(f"{model_name} is not loaded (auto_load=false)", f"{model_name} yüklü değil (auto_load=false)"))
         params = LlamaServerParams(**req.params) if req.params else LlamaServerParams()
         try:
             proc = await process_manager.load_model(model_name, params)
         except FileNotFoundError:
-            raise HTTPException(status_code=404, detail=f"{model_name} bulunamadı")
+            raise HTTPException(status_code=404, detail=L(f"{model_name} not found", f"{model_name} bulunamadı"))
 
     deadline = time.time() + READY_TIMEOUT
     while time.time() < deadline:
         proc = process_manager.get_process_by_model(model_name)
         if proc is None:
-            raise HTTPException(status_code=502, detail=f"{model_name} yükleme sırasında öldü")
+            raise HTTPException(status_code=502, detail=L(f"{model_name} died while loading", f"{model_name} yükleme sırasında öldü"))
         if proc.status == ModelStatus.RUNNING:
             return proc
         if proc.status == ModelStatus.FAILED:
-            raise HTTPException(status_code=502, detail=f"{model_name} yüklenemedi")
+            raise HTTPException(status_code=502, detail=L(f"{model_name} could not be loaded", f"{model_name} yüklenemedi"))
         await asyncio.sleep(1)
-    raise HTTPException(status_code=504, detail=f"{model_name} {READY_TIMEOUT}s içinde hazır olmadı")
+    raise HTTPException(status_code=504, detail=L(f"{model_name} was not ready within {READY_TIMEOUT}s", f"{model_name} {READY_TIMEOUT}s içinde hazır olmadı"))
 
 
 async def _generate(proc, prompt: str, n_predict: int, temperature: float, think: bool = False) -> Dict[str, Any]:
@@ -125,7 +126,7 @@ async def _generate(proc, prompt: str, n_predict: int, temperature: float, think
 @router.post("/compare")
 async def compare_models(req: CompareRequest) -> Dict[str, Any]:
     if req.model_a == req.model_b:
-        raise HTTPException(status_code=400, detail="Aynı modeli kendisiyle karşılaştırmak anlamsız")
+        raise HTTPException(status_code=400, detail=L("Comparing a model with itself is pointless", "Aynı modeli kendisiyle karşılaştırmak anlamsız"))
 
     proc_a = await _ensure_running(req.model_a, req)
     proc_b = await _ensure_running(req.model_b, req)

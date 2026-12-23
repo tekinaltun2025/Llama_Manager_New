@@ -12,6 +12,7 @@ from app.models.schemas import (
     CommandPreviewResponse,
 )
 from app.services.process_manager import process_manager
+from app.i18n import L
 
 router = APIRouter(prefix="/api/runner", tags=["runner"])
 
@@ -25,7 +26,7 @@ async def load_model(request: LoadModelRequest):
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to load model: {str(e)}")
+        raise HTTPException(status_code=500, detail=L(f"Failed to load model: {str(e)}", f"Model yüklenemedi: {str(e)}"))
 
 
 @router.post("/preview", response_model=CommandPreviewResponse)
@@ -34,7 +35,7 @@ async def preview_command(req: CommandPreviewRequest):
     try:
         return process_manager.preview_command(req.model_name, req.params)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Preview failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=L(f"Preview failed: {str(e)}", f"Önizleme başarısız: {str(e)}"))
 
 
 @router.post("/unload/{model_name}")
@@ -42,7 +43,7 @@ async def unload_model(model_name: str):
     """Çalışan model sürecini sonlandırır (SIGTERM / SIGKILL)."""
     success = await process_manager.unload_model(model_name)
     if not success:
-        raise HTTPException(status_code=404, detail="Model not found or already unloaded")
+        raise HTTPException(status_code=404, detail=L("Model not found or already unloaded", "Model bulunamadı ya da zaten kaldırılmış"))
     return {"status": "unloaded", "model": model_name}
 
 
@@ -56,7 +57,7 @@ async def restart_model(model_name: str):
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Restart failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=L(f"Restart failed: {str(e)}", f"Yeniden başlatma başarısız: {str(e)}"))
 
 
 @router.get("/active", response_model=List[ActiveModelProcess])
@@ -89,7 +90,7 @@ async def save_preset(req: SavePresetRequest):
 async def get_preset(name: str):
     preset = process_manager.get_preset(name)
     if not preset:
-        raise HTTPException(status_code=404, detail="Preset not found")
+        raise HTTPException(status_code=404, detail=L("Preset not found", "Ön ayar bulunamadı"))
     return preset
 
 
@@ -97,7 +98,7 @@ async def get_preset(name: str):
 async def delete_preset(name: str):
     ok = process_manager.delete_preset(name)
     if not ok:
-        raise HTTPException(status_code=404, detail="Preset not found")
+        raise HTTPException(status_code=404, detail=L("Preset not found", "Ön ayar bulunamadı"))
     return {"status": "deleted"}
 
 
@@ -106,10 +107,10 @@ async def load_from_preset(preset_name: str, model_name: str):
     """Bir preset'i kullanarak modeli başlatır."""
     preset = process_manager.get_preset(preset_name)
     if not preset:
-        raise HTTPException(status_code=404, detail="Preset not found")
+        raise HTTPException(status_code=404, detail=L("Preset not found", "Ön ayar bulunamadı"))
     try:
         return await process_manager.load_model(model_name, preset.params)
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to load from preset: {str(e)}")
+        raise HTTPException(status_code=500, detail=L(f"Failed to load from preset: {str(e)}", f"Ön ayardan yüklenemedi: {str(e)}"))

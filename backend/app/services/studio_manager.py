@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from app.config import settings
+from app.i18n import L
 
 
 class StudioJob:
@@ -88,10 +89,10 @@ class StudioManager:
             job.exit_code = await job.process.wait()
             job.status = "done" if job.exit_code == 0 else "failed"
             if job.status == "failed" and not job.error:
-                job.error = f"işlem {job.exit_code} koduyla sonlandı"
+                job.error = f"process exited with code {job.exit_code}"
         except FileNotFoundError as e:
             job.status = "failed"
-            job.error = f"ikili bulunamadı: {e}"
+            job.error = f"binary not found: {e}"
         except Exception as e:  # noqa: BLE001
             job.status = "failed"
             job.error = str(e)
@@ -113,7 +114,7 @@ class StudioManager:
     ) -> StudioJob:
         src = self.resolve_path(model_path)
         if not os.path.exists(src):
-            raise FileNotFoundError(f"Model bulunamadı: {src}")
+            raise FileNotFoundError(L(f"Model not found: {src}", f"Model bulunamadı: {src}"))
         if not output_name.lower().endswith(".gguf"):
             output_name += ".gguf"
 
@@ -154,7 +155,7 @@ class StudioManager:
     ) -> StudioJob:
         src = self.resolve_path(model_path)
         if not os.path.exists(src):
-            raise FileNotFoundError(f"Model bulunamadı: {src}")
+            raise FileNotFoundError(L(f"Model not found: {src}", f"Model bulunamadı: {src}"))
 
         cmd = [
             settings.LLAMA_BENCH_PATH,

@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from app.config import settings
 from app.services.gguf_metadata import read_gguf_metadata, detect_mmproj, detect_lora_adapters, is_listable_model
 from app.services.hf_downloader import hf_downloader, DownloadProgress
+from app.i18n import L
 
 router = APIRouter(prefix="/api/gguf", tags=["gguf"])
 
@@ -89,7 +90,7 @@ async def list_local_models_with_meta():
     """List local .gguf files with GGUF header metadata."""
     models_dir = settings.MODELS_DIR
     if not os.path.exists(models_dir):
-        raise HTTPException(status_code=500, detail=f"Models directory not found: {models_dir}")
+        raise HTTPException(status_code=500, detail=L(f"Models directory not found: {models_dir}", f"Modeller klasörü bulunamadı: {models_dir}"))
 
     results: List[LocalModelWithMeta] = []
     for filename in sorted(os.listdir(models_dir)):
@@ -146,7 +147,7 @@ async def search_hf_models(req: HFSearchRequest):
         )
     except Exception as e:
         raise HTTPException(
-            status_code=502, detail=f"Hugging Face araması başarısız: {e}"
+            status_code=502, detail=L(f"Hugging Face search failed: {e}", f"Hugging Face araması başarısız: {e}")
         )
     return HFSearchResponse(models=models)
 
@@ -198,7 +199,7 @@ async def pause_download(download_id: str):
     """Pause an in-progress download."""
     ok = hf_downloader.pause_download(download_id)
     if not ok:
-        raise HTTPException(status_code=404, detail="Download not found")
+        raise HTTPException(status_code=404, detail=L("Download not found", "İndirme bulunamadı"))
     return {"status": "paused"}
 
 
@@ -207,7 +208,7 @@ async def cancel_download(download_id: str):
     """Cancel a download."""
     ok = hf_downloader.cancel_download(download_id)
     if not ok:
-        raise HTTPException(status_code=404, detail="Download not found")
+        raise HTTPException(status_code=404, detail=L("Download not found", "İndirme bulunamadı"))
     return {"status": "cancelled"}
 
 
@@ -216,7 +217,7 @@ async def get_gguf_metadata(filename: str):
     """Read GGUF header metadata for a local file without loading tensors."""
     file_path = os.path.join(settings.MODELS_DIR, filename)
     if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="Model file not found")
+        raise HTTPException(status_code=404, detail=L("Model file not found", "Model dosyası bulunamadı"))
 
     try:
         raw_meta = read_gguf_metadata(file_path)
@@ -239,4 +240,4 @@ async def get_gguf_metadata(filename: str):
             "size_bytes": os.path.getsize(file_path),
         }
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to read GGUF metadata: {str(exc)}")
+        raise HTTPException(status_code=500, detail=L(f"Failed to read GGUF metadata: {str(exc)}", f"GGUF üst verisi okunamadı: {str(exc)}"))

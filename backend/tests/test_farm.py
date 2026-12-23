@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from app.api import farm
 from app.main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Lang": "tr"})  # mevcut testler Türkçe metin denetler
+client_en = TestClient(app)  # başlıksız: varsayılan İngilizce
 
 
 @pytest.fixture
@@ -662,3 +663,36 @@ def test_kapat_continues_after_error(monkeypatch):
     r = client.post("/api/farm/preset/kapat")
     assert got == ["qwen4", "flash-next", "ocr", "comfyui", "tts-hizli", "PaddleOCR-VL-1.6-GGUF.gguf"]
     assert r.status_code == 502 and "Ana model" in r.json()["detail"]
+
+
+@pytest.fixture
+def _kartlar(monkeypatch):
+    async def running():
+        return {}
+
+    async def unit(name):
+        return ("inactive", 0)
+
+    monkeypatch.setattr(farm, "_swap_running", running)
+    monkeypatch.setattr(farm, "_unit", unit)
+    monkeypatch.setattr(farm, "_listener_pid", lambda port: None)
+    monkeypatch.setattr(farm, "_pids_by_cmd", lambda *a: [])
+
+
+def _names(c):
+    return {o["id"]: o["ad"] for o in c.get("/api/farm/status").json()["ogeler"]}
+
+
+def test_i18n_card_names_default_english(_kartlar):
+    assert _names(client_en)["qwen4"] == "Main model"
+
+
+def test_i18n_card_names_turkish_header(_kartlar):
+    assert _names(client)["qwen4"] == "Ana model"
+
+
+def test_i18n_error_detail_both_languages():
+    assert client_en.post("/api/farm/yok/start").json()["detail"] == "Unknown item"
+    r = client.post("/api/farm/yok/start")
+    assert r.status_code == 404 and r.json()["detail"] == "Bilinmeyen öğe"
+    assert client_en.post("/api/farm/yok/start", headers={"X-Lang": "de"}).json()["detail"] == "Unknown item"

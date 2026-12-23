@@ -11,11 +11,12 @@ import {
 } from 'lucide-react';
 import { modelsApi, runnerApi, arenaApi } from '@/lib/api';
 import { useModelStore } from '@/store';
+import { useT } from '@/lib/i18n';
 
-function finishLabel(reason) {
+function finishLabel(reason, t) {
   if (!reason) return '—';
-  if (reason === 'length') return 'token limiti';
-  if (reason === 'stop') return 'tamamlandı';
+  if (reason === 'length') return t('arena.finishLength');
+  if (reason === 'stop') return t('arena.finishStop');
   return reason;
 }
 
@@ -30,6 +31,7 @@ function Metric({ label, value, hint }) {
 }
 
 function Side({ title, model, setModel, models, output, stats, accent }) {
+  const { t } = useT();
   return (
     <div className="border p-4 rounded-lg bg-card flex flex-col">
       <div className="flex items-center justify-between mb-3">
@@ -46,7 +48,7 @@ function Side({ title, model, setModel, models, output, stats, accent }) {
         onChange={(e) => setModel(e.target.value)}
         className="w-full bg-background border rounded px-2 py-1.5 text-sm mb-3"
       >
-        <option value="">— model seç —</option>
+        <option value="">{t('arena.selectModel')}</option>
         {models.map((m) => (
           <option key={m} value={m}>{m}</option>
         ))}
@@ -54,30 +56,29 @@ function Side({ title, model, setModel, models, output, stats, accent }) {
 
       <div className="flex-1 min-h-64 border rounded bg-muted/40 p-3 text-sm whitespace-pre-wrap overflow-auto max-h-80">
         {output || (
-          <span className="text-xs text-muted-foreground">Yanıt burada görünecek</span>
+          <span className="text-xs text-muted-foreground">{t('arena.outputHere')}</span>
         )}
       </div>
 
       {stats && (
         <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
           <div>
-            <div className="text-muted-foreground">token</div>
+            <div className="text-muted-foreground">{t('arena.token')}</div>
             <div className="font-mono">{stats.tokens}</div>
           </div>
           <div>
-            <div className="text-muted-foreground">süre</div>
+            <div className="text-muted-foreground">{t('arena.time')}</div>
             <div className="font-mono">{stats.elapsed_s}s</div>
           </div>
           <div>
-            <div className="text-muted-foreground">port</div>
+            <div className="text-muted-foreground">{t('arena.port')}</div>
             <div className="font-mono">{stats.port}</div>
           </div>
         </div>
       )}
       {stats?.is_reasoning && (
         <div className="mt-2 text-[11px] text-amber-500 flex items-center gap-1">
-          <AlertTriangle className="h-3 w-3" /> Model yanıtı akıl yürütme (reasoning) bloğunda
-          üretti; n_predict değerini artırın.
+          <AlertTriangle className="h-3 w-3" /> {t('arena.reasoning')}
         </div>
       )}
     </div>
@@ -85,13 +86,14 @@ function Side({ title, model, setModel, models, output, stats, accent }) {
 }
 
 export default function Arena() {
+  const { t } = useT();
   const availableModels = useModelStore((s) => s.availableModels);
   const setAvailableModels = useModelStore((s) => s.setAvailableModels);
 
   const [models, setModels] = useState([]);
   const [modelA, setModelA] = useState('');
   const [modelB, setModelB] = useState('');
-  const [prompt, setPrompt] = useState('Bir cümleyle kendini tanıt.');
+  const [prompt, setPrompt] = useState(t('arena.defaultPrompt'));
   const [nPredict, setNPredict] = useState(256);
   const [temperature, setTemperature] = useState(0.7);
   const [nCtx, setNCtx] = useState(2048);
@@ -124,7 +126,7 @@ export default function Arena() {
           setModelA((prev) => prev || list[0]);
         }
       } catch (e) {
-        if (alive) setError('Model listesi alınamadı: ' + (e.message || e));
+        if (alive) setError(t('arena.errList', { msg: e.message || e }));
       }
     })();
     return () => { alive = false; };
@@ -156,7 +158,7 @@ export default function Arena() {
       });
       setResult(res.data);
     } catch (e) {
-      setError(e?.response?.data?.detail || e.message || 'Karşılaştırma başarısız');
+      setError(e?.response?.data?.detail || e.message || t('arena.errCompare'));
     } finally {
       clearInterval(timerRef.current);
       setRunning(false);
@@ -183,16 +185,15 @@ export default function Arena() {
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Swords className="h-5 w-5" />
-          <h1 className="text-2xl font-bold">Arena — Yan Yana Karşılaştırma</h1>
+          <h1 className="text-2xl font-bold">{t('arena.title')}</h1>
         </div>
         <button onClick={loadActive} className="text-xs px-3 py-1.5 border rounded hover:bg-accent">
-          Çalışanları getir
+          {t('arena.getRunning')}
         </button>
       </div>
 
       <p className="text-muted-foreground">
-        Aynı prompt iki modele paralel gönderilir; hız, süre ve yanıt benzerliği ölçülür.
-        Yüklü olmayan modeller otomatik başlatılır (ilk turda model yükleme süresi eklenir).
+        {t('arena.intro')}
       </p>
 
       <div className="border p-4 rounded-lg bg-card space-y-3">
@@ -201,7 +202,7 @@ export default function Arena() {
           onChange={(e) => setPrompt(e.target.value)}
           rows={3}
           className="w-full bg-background border rounded px-3 py-2 text-sm"
-          placeholder="Karşılaştırılacak prompt"
+          placeholder={t('arena.promptPlaceholder')}
         />
         <div className="grid gap-3 sm:grid-cols-4 text-sm">
           <label className="space-y-1">
@@ -229,12 +230,12 @@ export default function Arena() {
               className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-              {running ? `${elapsed.toFixed(0)}s` : 'Karşılaştır'}
+              {running ? `${elapsed.toFixed(0)}s` : t('arena.compare')}
             </button>
           </div>
         </div>
         {modelA && modelB && modelA === modelB && (
-          <div className="text-xs text-amber-500">Aynı modeli kendisiyle karşılaştıramazsınız.</div>
+          <div className="text-xs text-amber-500">{t('arena.sameModel')}</div>
         )}
         {error && (
           <div className="text-xs text-red-500 flex items-center gap-1">
@@ -245,13 +246,13 @@ export default function Arena() {
 
       <div className="grid gap-6 md:grid-cols-2">
         <Side
-          title="Sol Yan — A"
+          title={t('arena.sideA')}
           model={modelA} setModel={setModelA} models={models}
           output={result?.a?.output} stats={result?.a}
           accent="bg-sky-500/15 text-sky-400"
         />
         <Side
-          title="Sağ Yan — B"
+          title={t('arena.sideB')}
           model={modelB} setModel={setModelB} models={models}
           output={result?.b?.output} stats={result?.b}
           accent="bg-fuchsia-500/15 text-fuchsia-400"
@@ -259,27 +260,27 @@ export default function Arena() {
       </div>
 
       <div className="border p-4 rounded-lg bg-card">
-        <h3 className="font-semibold mb-3">Karşılaştırma Metrikleri</h3>
+        <h3 className="font-semibold mb-3">{t('arena.metrics')}</h3>
         <div className="grid gap-2 md:grid-cols-4 text-sm">
           <Metric
-            label="Benzerlik"
+            label={t('arena.similarity')}
             value={simLabel}
-            hint={sim == null ? undefined : 'Jaccard + difflib ortalaması'}
+            hint={sim == null ? undefined : t('arena.simHint')}
           />
           <Metric
-            label="Hız (A / B)"
+            label={t('arena.speed')}
             value={`${result?.a?.tokens_per_s ?? '—'} / ${result?.b?.tokens_per_s ?? '—'}`}
             hint="token/s (llama-server timings)"
           />
           <Metric
-            label="Prompt hızı (A / B)"
+            label={t('arena.promptSpeed')}
             value={`${result?.a?.prompt_tokens_per_s ?? '—'} / ${result?.b?.prompt_tokens_per_s ?? '—'}`}
             hint="token/s"
           />
           <Metric
-            label="Kazanan"
+            label={t('arena.winner')}
             value={result?.faster ? result.faster.replace(/\.gguf$/, '') : '—'}
-            hint={result?.speedup ? `${result.speedup}× hızlı` : undefined}
+            hint={result?.speedup ? t('arena.faster', { x: result.speedup }) : undefined}
           />
         </div>
         {result && (
@@ -287,7 +288,7 @@ export default function Arena() {
             <span className="inline-flex items-center gap-1"><Zap className="h-3 w-3" /> A: {result.a?.elapsed_s}s / B: {result.b?.elapsed_s}s</span>
             <span className="inline-flex items-center gap-1"><Timer className="h-3 w-3" /> A: {result.a?.tokens} tok / B: {result.b?.tokens} tok</span>
             <span className="inline-flex items-center gap-1"><Gauge className="h-3 w-3" /> port A:{result.a?.port} B:{result.b?.port}</span>
-            <span className="inline-flex items-center gap-1"><GitCompareArrows className="h-3 w-3" /> bitiş: {finishLabel(result.a?.finish_reason)} / {finishLabel(result.b?.finish_reason)}</span>
+            <span className="inline-flex items-center gap-1"><GitCompareArrows className="h-3 w-3" /> {t('arena.finish', { a: finishLabel(result.a?.finish_reason, t), b: finishLabel(result.b?.finish_reason, t) })}</span>
           </div>
         )}
       </div>

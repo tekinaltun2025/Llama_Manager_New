@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -7,6 +7,7 @@ import asyncio
 import os
 
 from app.config import settings
+from app.i18n import L, set_lang
 from app.api import models, runner, chat, websockets, hardware, gguf, arena, studio, farm
 from app.services.process_manager import process_manager
 from app.services.websocket_manager import connection_manager
@@ -46,6 +47,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def lang_middleware(request: Request, call_next):
+    set_lang(request.headers.get("x-lang"))
+    return await call_next(request)
+
 
 # API Routers
 app.include_router(models.router)
@@ -98,7 +105,7 @@ if os.path.isdir(DIST_DIR):
     async def spa_fallback(full_path: str):
         """SPA yönlendirmesi: bilinmeyen yollar index.html'e düşer."""
         if full_path.startswith(("api/", "ws/")):
-            raise HTTPException(status_code=404, detail="Not found")
+            raise HTTPException(status_code=404, detail=L("Not found", "Bulunamadı"))
         candidate = os.path.join(DIST_DIR, full_path)
         if full_path and os.path.isfile(candidate):
             return FileResponse(candidate)

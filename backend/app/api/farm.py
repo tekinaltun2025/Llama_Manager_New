@@ -11,6 +11,7 @@ import psutil
 from fastapi import APIRouter, Body, HTTPException
 
 from app.config import settings
+from app.i18n import L
 from app.services.gguf_metadata import is_listable_model
 from app.services.hardware_monitor import hardware_monitor
 from app.services.process_manager import process_manager
@@ -25,15 +26,15 @@ STT_DEFAULT = os.path.expanduser("~") + "/Documents/Diji_V3/models/whisper-gpu/b
 STT_DIRS = [os.path.expanduser("~") + "/Documents/Diji_V3/models/whisper-gpu", os.path.expanduser("~") + "/.lmstudio/models/Set-1"]
 SYSTEMCTL = ["systemctl", "--user"]
 
-# id -> (ad, açıklama, tür, ayrıntı). tür: model | unit  | stt
+# id -> ((ad_en, ad_tr), (açıklama_en, açıklama_tr), tür, ayrıntı). tür: model | unit  | stt
 ITEMS = {
-    "qwen4": ("Ana model", "Sohbet, kod ve görsel okuma için ana yapay zekâ.", "model", ""),
-    "flash-next": ("Derin model", "Daha akıllı ama yavaş; zor işler için.", "model", ""),
-    "ocr": ("Belge okuma", "Belge ve tabloları metne çevirir.", "model", ""),
-    "stt": ("Ses tanıma", "Konuşmayı yazıya çevirir.", "stt", "whisper-server"),
-    "tts": ("Doğal ses", "Yazıyı doğal sesle okur.", "unit", "ema-tts.service"),
-    "tts-hizli": ("Hızlı ses (Supertonic)", "Yazıyı çok hızlı okur.", "unit", "farm-tts.service"),
-    "comfyui": ("Görsel ve video", "Resim, video ve müzik üretir.", "unit", "comfyui.service"),
+    "qwen4": (("Main model", "Ana model"), ("Main AI for chat, code and image reading.", "Sohbet, kod ve görsel okuma için ana yapay zekâ."), "model", ""),
+    "flash-next": (("Deep model", "Derin model"), ("Smarter but slower; for hard tasks.", "Daha akıllı ama yavaş; zor işler için."), "model", ""),
+    "ocr": (("Document reading (OCR)", "Belge okuma"), ("Converts documents and tables to text.", "Belge ve tabloları metne çevirir."), "model", ""),
+    "stt": (("Speech recognition", "Ses tanıma"), ("Turns speech into text.", "Konuşmayı yazıya çevirir."), "stt", "whisper-server"),
+    "tts": (("Natural voice", "Doğal ses"), ("Reads text aloud in a natural voice.", "Yazıyı doğal sesle okur."), "unit", "ema-tts.service"),
+    "tts-hizli": (("Fast voice (Supertonic)", "Hızlı ses (Supertonic)"), ("Reads text aloud very fast.", "Yazıyı çok hızlı okur."), "unit", "farm-tts.service"),
+    "comfyui": (("Image and video", "Görsel ve video"), ("Generates images, video and music.", "Resim, video ve müzik üretir."), "unit", "comfyui.service"),
 }
 _loading: set = set()  # arka planda yüklenmekte olan modeller
 _tasks: set = set()
@@ -109,7 +110,7 @@ def _gerekli_gb(id_: str) -> float:
     try:
         dosyalar = [_stt_yol()] if id_ == "stt" else _slot_files(id_)
     except (OSError, TypeError):
-        raise HTTPException(status_code=400, detail="Çiftlik ayar dosyası okunamadı.")
+        raise HTTPException(status_code=400, detail=L("Farm config file could not be read.", "Çiftlik ayar dosyası okunamadı."))
     toplam = 0
     for f in dosyalar:
         parts = re.match(r"^(.*)-\d{5}-of-(\d{5})(\.gguf)$", f)
@@ -120,7 +121,8 @@ def _gerekli_gb(id_: str) -> float:
             toplam += sum(os.path.getsize(x) for x in xs)
         except OSError:
             raise HTTPException(status_code=400, detail=(
-                f"Model dosyası bulunamadı: {os.path.basename(f)}. Karttan başka bir model seç."))
+                L(f"Model file not found: {os.path.basename(f)}. Pick another model on the card.",
+                  f"Model dosyası bulunamadı: {os.path.basename(f)}. Karttan başka bir model seç.")))
     return toplam * 1.2 / 1024**3
 
 
@@ -141,7 +143,8 @@ async def _bellek_kontrol(basla: list, serbest: list):
     bos = _bos_gb() + sum(st[i]["bellek_gb"] or 0 for i in serbest if i not in basla and st[i]["durum"] != "kapali")
     if gerekli > bos - BELLEK_PAYI_GB:
         raise HTTPException(status_code=409, detail=(
-            f"Yeterli bellek yok: gereken ~{gerekli:.1f} GB, boş {bos:.1f} GB. Önce başka bir modeli durdur."))
+            L(f"Not enough memory: need ~{gerekli:.1f} GB, free {bos:.1f} GB. Stop another model first.",
+              f"Yeterli bellek yok: gereken ~{gerekli:.1f} GB, boş {bos:.1f} GB. Önce başka bir modeli durdur.")))
 
 
 def _listable() -> list:
@@ -279,6 +282,7 @@ def _runner_durum(p) -> str:
 
 async def _item_status(id_: str, running: dict) -> dict:
     ad, aciklama, tur, ayr = ITEMS[id_]
+    ad, aciklama = L(*ad), L(*aciklama)
     durum, pids, extra = "kapali", [], {}
     runner = _runner_by_file()
     model = _slot_model(id_) if tur == "model" else None
@@ -337,7 +341,7 @@ async def status():
         acik += [(r["ad"], r["bellek_gb"]) for r in runner if r["bellek_gb"]]
         sistem = max(0, bellek["toplam_gb"] - bellek["bos_gb"] - sum(g for _, g in acik))
         bellek["dilimler"] = [{"ad": a, "gb": round(g, 1)} for a, g in
-                              [("Sistem ve uygulamalar", sistem)] + acik + [("Boş", bellek["bos_gb"])]]
+                              [(L("System and apps", "Sistem ve uygulamalar"), sistem)] + acik + [(L("Free", "Boş"), bellek["bos_gb"])]]
     return {"ogeler": items, "runner": runner, "bellek": bellek, "modeller": _modeller(),
             "stt_modeller": [{"dosya": f, "ad": os.path.splitext(f)[0]} for f in sorted(_stt_modeller(), key=str.lower)]}
 
@@ -356,8 +360,10 @@ async def _warm(id_: str):
 async def _systemctl(eylem: str, birim: str, id_: str):
     rc, _ = await _exec(*SYSTEMCTL, eylem, birim)
     if rc != 0:
-        fiil = "başlatılamadı" if eylem == "start" else "durdurulamadı"
-        raise HTTPException(status_code=502, detail=f"Servis {fiil}: {ITEMS[id_][0]}")
+        ad = L(*ITEMS[id_][0])
+        raise HTTPException(status_code=502, detail=(
+            L(f"Service could not be started: {ad}", f"Servis başlatılamadı: {ad}") if eylem == "start"
+            else L(f"Service could not be stopped: {ad}", f"Servis durdurulamadı: {ad}")))
 
 
 async def _start(id_: str):
@@ -404,14 +410,14 @@ PRESETS = {
 
 def _known(table, key):
     if key not in table:
-        raise HTTPException(status_code=404, detail="Bilinmeyen öğe")
+        raise HTTPException(status_code=404, detail=L("Unknown item", "Bilinmeyen öğe"))
 
 
 async def _unload(model_name: str):
     """Runner sürecini durdurur; durmadıysa ve hâlâ listedeyse hata verir."""
     if not await process_manager.unload_model(model_name) and any(
             p.model_name == model_name for p in process_manager.get_all_processes()):
-        raise HTTPException(status_code=502, detail=f"Durdurulamadı: {_ad(model_name)}")
+        raise HTTPException(status_code=502, detail=L(f"Could not stop: {_ad(model_name)}", f"Durdurulamadı: {_ad(model_name)}"))
 
 
 @router.post("/preset/{ad}")
@@ -428,7 +434,7 @@ async def preset(ad: str):
         except Exception:
             if ad != "kapat":
                 raise
-            hata.append(ITEMS[id_][0])
+            hata.append(L(*ITEMS[id_][0]))
     if ad == "kapat":
         for p in list(process_manager.get_all_processes()):
             try:
@@ -436,14 +442,14 @@ async def preset(ad: str):
             except Exception:
                 hata.append(_ad(p.model_name))
     if hata:
-        raise HTTPException(status_code=502, detail="Durdurulamadı: " + ", ".join(hata))
+        raise HTTPException(status_code=502, detail=L("Could not stop: ", "Durdurulamadı: ") + ", ".join(hata))
     return {"durum": "tamam", "duzen": ad}
 
 
 @router.post("/runner/{model_name}/stop")
 async def runner_stop(model_name: str):
     if not await process_manager.unload_model(model_name):
-        raise HTTPException(status_code=404, detail="Süreç bulunamadı")
+        raise HTTPException(status_code=404, detail=L("Process not found", "Süreç bulunamadı"))
     return {"durum": "tamam"}
 
 
@@ -476,25 +482,25 @@ async def stop(id_: str):
 @router.post("/{id_}/model")
 async def set_model(id_: str, govde: dict = Body(...)):
     if id_ not in ITEMS or ITEMS[id_][2] not in ("model", "stt"):
-        raise HTTPException(status_code=404, detail="Bilinmeyen model yuvası")
+        raise HTTPException(status_code=404, detail=L("Unknown model slot", "Bilinmeyen model yuvası"))
     dosya = govde.get("dosya")
     if not isinstance(dosya, str):
-        raise HTTPException(status_code=400, detail="Model listede yok")
+        raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))
     if id_ == "stt":
         if dosya not in _stt_modeller():
-            raise HTTPException(status_code=400, detail="Model listede yok")
+            raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))
         await _stop(id_)
         with open(STT_ENV + ".tmp", "w", encoding="utf-8") as f:
             f.write(f"STT_MODEL={_stt_modeller()[dosya]}\n")
         os.replace(STT_ENV + ".tmp", STT_ENV)
         return {"durum": "tamam"}
     if dosya not in _listable():
-        raise HTTPException(status_code=400, detail="Model listede yok")
+        raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))
     if not os.path.isfile(os.path.join(settings.MODELS_DIR, dosya)):
-        raise HTTPException(status_code=400, detail="Model dosyası bulunamadı")
+        raise HTTPException(status_code=400, detail=L("Model file not found", "Model dosyası bulunamadı"))
     await _stop(id_)
     try:
         _set_slot_model(id_, dosya)
     except OSError:
-        raise HTTPException(status_code=400, detail="Model dosyası okunamadı")
+        raise HTTPException(status_code=400, detail=L("Model file could not be read", "Model dosyası okunamadı"))
     return {"durum": "tamam"}

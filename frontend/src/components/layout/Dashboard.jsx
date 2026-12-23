@@ -19,24 +19,26 @@ import {
 import { useModelStore } from '@/store';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import TerminalDrawer from './TerminalDrawer';
+import { useT } from '@/lib/i18n';
 
 const navigation = [
-  { name: 'GGUF Hub', href: '/hub', icon: Search },
-  { name: 'Model Hub (Yerel)', href: '/', icon: Database },
-  { name: 'GGUF Inspector', href: '/inspector', icon: FileText },
-  { name: 'Çiftlik', href: '/farm', icon: Server },
-  { name: 'Runner Control', href: '/runner', icon: Cpu },
-  { name: 'Parameter Studio', href: '/studio', icon: Sliders },
-  { name: 'Playground', href: '/playground', icon: MessageSquare },
-  { name: 'Arena', href: '/arena', icon: Layout },
-  { name: 'Quantize & Bench', href: '/quantize', icon: Boxes },
-  { name: 'Settings', href: '/settings', icon: Settings },
+  { name: 'nav.ggufHub', href: '/hub', icon: Search },
+  { name: 'nav.modelHub', href: '/', icon: Database },
+  { name: 'nav.inspector', href: '/inspector', icon: FileText },
+  { name: 'nav.farm', href: '/farm', icon: Server },
+  { name: 'nav.runner', href: '/runner', icon: Cpu },
+  { name: 'nav.studio', href: '/studio', icon: Sliders },
+  { name: 'nav.playground', href: '/playground', icon: MessageSquare },
+  { name: 'nav.arena', href: '/arena', icon: Layout },
+  { name: 'nav.quantize', href: '/quantize', icon: Boxes },
+  { name: 'nav.settings', href: '/settings', icon: Settings },
 ];
 
 export default function Dashboard({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { setActiveProcesses, hardware, setHardware } = useModelStore();
   const location = useLocation();
+  const { t, lang, setLang } = useT();
 
   // WS: Processes
   useWebSocket('/ws/processes', (data) => {
@@ -131,9 +133,22 @@ export default function Dashboard({ children }) {
                 )}
               </div>
               <div className="flex items-center gap-2">
+                <div className="flex items-center border rounded-md overflow-hidden text-xs font-medium" title={t('dash.langSwitch')}>
+                  {['en', 'tr'].map((l) => (
+                    <button
+                      key={l}
+                      onClick={() => setLang(l)}
+                      className={`px-2 py-1.5 transition-colors ${
+                        lang === l ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+                      }`}
+                    >
+                      {l.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
                 <button className="px-3 py-1.5 border rounded-md text-sm hover:bg-accent flex items-center gap-2 transition-colors">
                   <Power className="h-4 w-4 text-emerald-400" />
-                  <span className="hidden sm:inline">Engine Online</span>
+                  <span className="hidden sm:inline">{t('dash.engineOnline')}</span>
                 </button>
               </div>
             </div>
@@ -152,6 +167,7 @@ export default function Dashboard({ children }) {
 }
 
 function SidebarContent({ currentPath }) {
+  const { t } = useT();
   return (
     <div className="flex flex-col flex-grow pt-5 pb-4 overflow-y-auto scrollbar-none">
       <div className="flex items-center flex-shrink-0 px-4 mb-8">
@@ -170,7 +186,7 @@ function SidebarContent({ currentPath }) {
           const Icon = item.icon;
           return (
             <Link
-              key={item.name}
+              key={item.href}
               to={item.href}
               className={`group flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${
                 isActive
@@ -179,7 +195,7 @@ function SidebarContent({ currentPath }) {
               }`}
             >
               <Icon className={`mr-3 flex-shrink-0 h-4 w-4 ${isActive ? 'text-primary-foreground' : ''}`} />
-              {item.name}
+              {t(item.name)}
             </Link>
           );
         })}

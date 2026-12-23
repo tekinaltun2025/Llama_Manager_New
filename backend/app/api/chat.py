@@ -7,6 +7,7 @@ import httpx
 from app.models.schemas import ChatRequest
 from app.services.process_manager import process_manager
 from app.config import settings
+from app.i18n import L
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -25,14 +26,14 @@ async def chat_proxy(request: ChatRequest):
     if not process_info or process_info.status != "running":
         raise HTTPException(
             status_code=404,
-            detail=f"'{request.model_name}' yüklü değil ya da hazır değil.",
+            detail=L(f"'{request.model_name}' is not loaded or not ready.", f"'{request.model_name}' yüklü değil ya da hazır değil."),
         )
 
     messages: List[Dict[str, Any]] = list(request.messages or [])
     if not messages and request.prompt:
         messages = [{"role": "user", "content": request.prompt}]
     if not messages:
-        raise HTTPException(status_code=400, detail="messages ya da prompt gerekli.")
+        raise HTTPException(status_code=400, detail=L("messages or prompt is required.", "messages ya da prompt gerekli."))
 
     payload: Dict[str, Any] = {
         "messages": messages,

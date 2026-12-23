@@ -2,6 +2,19 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.6 — 2026-12-23
+
+### Added
+- **Two languages: English (default) and Turkish.** `EN | TR` switch in the top bar; the choice is
+  kept in the browser. All pages, buttons, messages and Farm card names are translated.
+- The API answers in the language of the `X-Lang` request header (`en` or `tr`; anything else is
+  English): error messages, Farm card names and memory labels.
+
+### Changed
+- Messages produced outside a request (live terminal, WebSocket log stream, background job errors)
+  are English only.
+- README screenshots retaken with the English interface.
+
 ## 1.0.5 — 2026-12-22
 
 First release in this repository.

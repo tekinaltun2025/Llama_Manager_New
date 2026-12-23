@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Settings, Database, Server, Cpu, RefreshCw } from 'lucide-react';
+import { useT } from '@/lib/i18n';
+import { getLang } from '@/lib/i18n';
 
 /**
  * Ayarlar: değerler backend'in /api/config ucundan okunur. Sabit yol
@@ -7,23 +9,24 @@ import { Settings, Database, Server, Cpu, RefreshCw } from 'lucide-react';
  * çalışan yapılandırma.
  */
 export default function SettingsPage() {
+  const { t, lang } = useT();
   const [cfg, setCfg] = useState(null);
   const [error, setError] = useState('');
 
   const load = async () => {
     try {
-      const res = await fetch('/api/config');
+      const res = await fetch('/api/config', { headers: { 'X-Lang': getLang() } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setCfg(await res.json());
       setError('');
     } catch (e) {
-      setError(e.message || 'Yapılandırma okunamadı');
+      setError(e.message || t('settings.errRead'));
     }
   };
 
   useEffect(() => {
     load();
-  }, []);
+  }, [lang]);
 
   const Row = ({ label, value, hint }) => (
     <div className="space-y-1">
@@ -50,20 +53,18 @@ export default function SettingsPage() {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Settings className="h-5 w-5" />
-          <h1 className="text-2xl font-bold">Ayarlar</h1>
+          <h1 className="text-2xl font-bold">{t('settings.title')}</h1>
         </div>
         <button
           onClick={load}
           className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Yenile
+          <RefreshCw className="h-3.5 w-3.5" /> {t('common.refresh')}
         </button>
       </div>
 
       <p className="text-muted-foreground text-sm">
-        Bu sayfa çalışan yapılandırmayı gösterir. Değerler <code>backend/.env</code> veya ortam
-        değişkenleriyle (<code>MODELS_DIR</code>, <code>LLAMA_SERVER_PATH</code>, …) değiştirilir;
-        değişiklikten sonra backend'i yeniden başlatın.
+        {t('settings.intro1')} <code>backend/.env</code> {t('settings.intro2')}<code>MODELS_DIR</code>, <code>LLAMA_SERVER_PATH</code>{t('settings.intro3')}
       </p>
 
       {error && (
@@ -73,30 +74,30 @@ export default function SettingsPage() {
       )}
 
       <div className="grid gap-6 md:grid-cols-2">
-        <Card icon={Server} title="llama.cpp İkilleri">
-          <Row label="llama-server" value={cfg?.llama_server_path} hint="GPU derlemesi (Vulkan/ROCm) otomatik seçilir" />
+        <Card icon={Server} title={t('settings.binaries')}>
+          <Row label="llama-server" value={cfg?.llama_server_path} hint={t('settings.gpuHint')} />
           <Row label="llama-quantize" value={cfg?.llama_quantize_path} />
           <Row label="llama-bench" value={cfg?.llama_bench_path} />
         </Card>
 
-        <Card icon={Database} title="Model Dizini">
-          <Row label="Ana GGUF klasörü" value={cfg?.models_dir} />
+        <Card icon={Database} title={t('settings.modelDir')}>
+          <Row label={t('settings.mainDir')} value={cfg?.models_dir} />
           <Row
-            label="llama-server port aralığı"
-            value={cfg ? `${cfg.server_port_start}+ (host ${cfg.llama_server_host})` : null}
-            hint="Her model kendi süreci ve portu ile çalışır"
+            label={t('settings.portRange')}
+            value={cfg ? t('settings.portRangeVal', { start: cfg.server_port_start, host: cfg.llama_server_host }) : null}
+            hint={t('settings.portHint')}
           />
         </Card>
 
-        <Card icon={Cpu} title="Telemetri">
-          <Row label="Örnekleme aralığı" value={cfg ? `${cfg.telemetry_interval} s` : null} />
-          <Row label="WebSocket kanalları" value="/ws/hardware · /ws/logs/{model}" />
+        <Card icon={Cpu} title={t('settings.telemetry')}>
+          <Row label={t('settings.sampling')} value={cfg ? `${cfg.telemetry_interval} s` : null} />
+          <Row label={t('settings.wsChannels')} value="/ws/hardware · /ws/logs/{model}" />
         </Card>
 
-        <Card icon={Settings} title="Sürüm">
-          <Row label="Uygulama" value={cfg?.app_name} />
-          <Row label="Sürüm" value={cfg?.version} />
-          <Row label="Backend" value={cfg ? `FastAPI · port ${cfg.backend_port} (SPA aynı porttan)` : null} />
+        <Card icon={Settings} title={t('settings.version')}>
+          <Row label={t('settings.app')} value={cfg?.app_name} />
+          <Row label={t('settings.version')} value={cfg?.version} />
+          <Row label="Backend" value={cfg ? t('settings.backendVal', { port: cfg.backend_port }) : null} />
         </Card>
       </div>
     </div>

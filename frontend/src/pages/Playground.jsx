@@ -10,8 +10,10 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useModelStore } from '@/store';
+import { useT, getLang } from '@/lib/i18n';
 
 function Bubble({ role, content, reasoning, stats }) {
+  const { t } = useT();
   const isUser = role === 'user';
   const [showThinking, setShowThinking] = useState(false);
   return (
@@ -32,7 +34,7 @@ function Bubble({ role, content, reasoning, stats }) {
               <ChevronDown
                 className={`w-3 h-3 transition-transform ${showThinking ? '' : '-rotate-90'}`}
               />
-              düşünme ({reasoning.length} karakter)
+              {t('pg.thinking', { n: reasoning.length })}
             </button>
             {showThinking && (
               <pre className="mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/60 bg-background/40 p-2 text-[11px] leading-relaxed text-muted-foreground font-mono">
@@ -51,6 +53,7 @@ function Bubble({ role, content, reasoning, stats }) {
 }
 
 export default function Playground() {
+  const { t } = useT();
   const { activeProcesses } = useModelStore();
   const [modelName, setModelName] = useState('');
   const [messages, setMessages] = useState([]);
@@ -114,7 +117,7 @@ export default function Playground() {
     try {
       const res = await fetch('/api/chat/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Lang': getLang() },
         body: JSON.stringify({
           model_name: modelName,
           messages: msgs,
@@ -186,7 +189,7 @@ export default function Playground() {
         next[next.length - 1] = {
           role: 'assistant',
           // Düşünme izi akümülatörden gelir; `thinking` onay kutusunun durumu.
-          content: acc || (thoughtAcc ? '' : '(boş yanıt)'),
+          content: acc || (thoughtAcc ? '' : t('pg.emptyReply')),
           reasoning: thoughtAcc,
           stats: `${tokens} token · ${tps} t/s · ${secs.toFixed(1)}s`,
         };
@@ -199,17 +202,17 @@ export default function Playground() {
           const last = next[next.length - 1];
           next[next.length - 1] = {
             ...last,
-            content: (last.content || '') + '\n\n[kullanıcı durdurdu]',
+            content: (last.content || '') + '\n\n' + t('pg.stoppedByUser'),
           };
           return next;
         });
       } else {
-        setError(e.message || 'Bilinmeyen hata');
+        setError(e.message || t('pg.unknownError'));
         setMessages((prev) => {
           const next = [...prev];
           next[next.length - 1] = {
             role: 'assistant',
-            content: `⚠️ ${e.message || 'Hata'}`,
+            content: `⚠️ ${e.message || t('pg.error')}`,
           };
           return next;
         });
@@ -244,7 +247,7 @@ export default function Playground() {
               onChange={(e) => setModelName(e.target.value)}
               className="appearance-none rounded-lg border border-border bg-card pl-9 pr-8 py-2 text-sm font-mono min-w-[16rem]"
             >
-              <option value="">— çalışan model seç —</option>
+              <option value="">{t('pg.selectRunning')}</option>
               {running.map((p) => {
                 const name = p.model_name || p.model_path?.split('/').pop();
                 return (
@@ -264,14 +267,14 @@ export default function Playground() {
               showParams ? 'border-primary text-primary' : 'border-border hover:bg-secondary'
             }`}
           >
-            <ThermometerSun className="w-4 h-4" /> Parametreler
+            <ThermometerSun className="w-4 h-4" /> {t('pg.params')}
           </button>
 
           <button
             onClick={() => setMessages([])}
             className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm hover:bg-secondary"
           >
-            <Trash2 className="w-4 h-4" /> Temizle
+            <Trash2 className="w-4 h-4" /> {t('term.clear')}
           </button>
         </div>
       </div>
@@ -317,18 +320,18 @@ export default function Playground() {
                 onChange={(e) => setThinking(e.target.checked)}
                 className="accent-primary"
               />
-              Düşünme modu (enable_thinking)
+              {t('pg.thinkMode')}
             </label>
             <p className="text-[11px] text-muted-foreground/70">
-              Kapalıyken reasoning modelleri doğrudan yanıtlar.
+              {t('pg.thinkHint')}
             </p>
           </div>
           <div className="space-y-1">
-            <label className="text-xs text-muted-foreground">Sistem istemi</label>
+            <label className="text-xs text-muted-foreground">{t('pg.system')}</label>
             <input
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
-              placeholder="Örn: Kısa ve teknik yanıt ver."
+              placeholder={t('pg.systemPlaceholder')}
               className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
             />
           </div>
@@ -351,8 +354,8 @@ export default function Playground() {
             <MessageSquare className="w-10 h-10 opacity-30" />
             <p className="text-sm">
               {running.length
-                ? 'Bir model seçin ve yazmaya başlayın.'
-                : 'Önce Runner Control sayfasından bir model başlatın.'}
+                ? t('pg.pickAndType')
+                : t('pg.startFirst')}
             </p>
           </div>
         )}
@@ -361,7 +364,7 @@ export default function Playground() {
         ))}
         {streaming && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground pl-1">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" /> üretiliyor…
+            <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('pg.generating')}
           </div>
         )}
       </div>
@@ -373,7 +376,7 @@ export default function Playground() {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
           rows={2}
-          placeholder="Mesajınızı yazın… (Enter gönder, Shift+Enter yeni satır)"
+          placeholder={t('pg.inputPlaceholder')}
           className="flex-1 resize-none rounded-xl border border-border bg-card px-4 py-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
         />
         <button
@@ -383,11 +386,11 @@ export default function Playground() {
         >
           {streaming ? (
             <>
-              <Square className="w-4 h-4" /> Durdur
+              <Square className="w-4 h-4" /> {t('common.stop')}
             </>
           ) : (
             <>
-              <Send className="w-4 h-4" /> Gönder
+              <Send className="w-4 h-4" /> {t('pg.send')}
             </>
           )}
         </button>

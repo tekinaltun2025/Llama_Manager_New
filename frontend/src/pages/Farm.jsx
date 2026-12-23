@@ -1,23 +1,25 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Play, Square, Loader2, AlertTriangle } from 'lucide-react';
 import { farmApi } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 
 const PRESETS = [
-  { ad: 'gunluk', baslik: 'Günlük', not: 'Ana model ve arama açık' },
-  { ad: 'derin', baslik: 'Derin inceleme', not: 'Derin model açık' },
-  { ad: 'medya', baslik: 'Medya modu', not: 'Görsel ve video açık' },
-  { ad: 'kapat', baslik: 'Hepsini kapat', not: 'Ses servisleri kalır' },
+  { ad: 'gunluk', baslik: 'farm.preset.gunluk', not: 'farm.preset.gunluk.note' },
+  { ad: 'derin', baslik: 'farm.preset.derin', not: 'farm.preset.derin.note' },
+  { ad: 'medya', baslik: 'farm.preset.medya', not: 'farm.preset.medya.note' },
+  { ad: 'kapat', baslik: 'farm.preset.kapat', not: 'farm.preset.kapat.note' },
 ];
 
 const RENKLER = ['bg-secondary', 'bg-slate-500', 'bg-sky-500', 'bg-emerald-500', 'bg-amber-500', 'bg-violet-500', 'bg-rose-500', 'bg-teal-500'];
 
 const DURUM = {
-  acik: { etiket: 'Açık', sinif: 'bg-emerald-500/15 text-emerald-400' },
-  kapali: { etiket: 'Kapalı', sinif: 'bg-secondary text-muted-foreground' },
-  yukleniyor: { etiket: 'Yükleniyor', sinif: 'bg-amber-500/15 text-amber-400' },
+  acik: { etiket: 'farm.state.acik', sinif: 'bg-emerald-500/15 text-emerald-400' },
+  kapali: { etiket: 'farm.state.kapali', sinif: 'bg-secondary text-muted-foreground' },
+  yukleniyor: { etiket: 'farm.state.yukleniyor', sinif: 'bg-amber-500/15 text-amber-400' },
 };
 
 export default function Farm() {
+  const { t, lang } = useT();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [opError, setOpError] = useState(null);
@@ -28,14 +30,14 @@ export default function Farm() {
       setData((await farmApi.status()).data);
       setError(null);
     } catch {
-      setError('Çiftlik durumu okunamadı.');
+      setError(t('farm.errStatus'));
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     refresh();
-    const t = setInterval(refresh, 3000);
-    return () => clearInterval(t);
+    const timer = setInterval(refresh, 3000);
+    return () => clearInterval(timer);
   }, [refresh]);
 
   const run = async (key, fn) => {
@@ -44,7 +46,7 @@ export default function Farm() {
     try {
       await fn();
     } catch (e) {
-      setOpError(e.response?.data?.detail || 'İşlem yapılamadı.');
+      setOpError(e.response?.data?.detail || t('farm.errOp'));
     }
     await refresh();
     setBusy(null);
@@ -54,12 +56,12 @@ export default function Farm() {
   const yuzde = mem?.toplam_gb ? Math.round((mem.kullanilan_gb / mem.toplam_gb) * 100) : 0;
   const yuksek = yuzde > 85;
   const dilimler = mem?.dilimler || [];
-  const toplamDilim = dilimler.reduce((t, d) => t + d.gb, 0) || 1;
-  const renk = (d, i) => (d.ad === 'Boş' ? RENKLER[0] : RENKLER[1 + (i % (RENKLER.length - 1))]);
+  const toplamDilim = dilimler.reduce((sum, d) => sum + d.gb, 0) || 1;
+  const renk = (d, i) => (d.ad === 'Boş' || d.ad === 'Free' ? RENKLER[0] : RENKLER[1 + (i % (RENKLER.length - 1))]);
 
   return (
     <div className="p-6 space-y-6 max-w-5xl mx-auto">
-      <h1 className="text-2xl font-bold">Çiftlik</h1>
+      <h1 className="text-2xl font-bold">{t('farm.title')}</h1>
 
       {(opError || error) && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{opError || error}</div>
@@ -67,9 +69,9 @@ export default function Farm() {
 
       <div className="rounded-xl border border-border bg-card p-5 space-y-2">
         <div className="flex justify-between text-sm">
-          <span className="text-muted-foreground">Bellek</span>
+          <span className="text-muted-foreground">{t('farm.memory')}</span>
           <span className="font-mono">
-            {mem?.kullanilan_gb ?? '–'} / {mem?.toplam_gb ?? '–'} GB (%{yuzde})
+            {t('farm.memLine', { used: mem?.kullanilan_gb ?? '–', total: mem?.toplam_gb ?? '–', pct: yuzde })}
           </span>
         </div>
         <div className="flex h-4 rounded-full bg-secondary overflow-hidden">
@@ -93,7 +95,7 @@ export default function Farm() {
         {yuksek && (
           <div className="flex items-center gap-2 text-sm text-destructive">
             <AlertTriangle className="h-4 w-4" />
-            Bellek dolmak üzere. Kullanmadığınız servisleri durdurun.
+            {t('farm.memFull')}
           </div>
         )}
       </div>
@@ -108,9 +110,9 @@ export default function Farm() {
           >
             <div className="flex items-center gap-2 font-semibold">
               {busy === p.ad && <Loader2 className="h-4 w-4 animate-spin" />}
-              {p.baslik}
+              {t(p.baslik)}
             </div>
-            <div className="text-xs text-muted-foreground mt-1">{p.not}</div>
+            <div className="text-xs text-muted-foreground mt-1">{t(p.not)}</div>
           </button>
         ))}
       </div>
@@ -125,10 +127,10 @@ export default function Farm() {
                 <div>
                   <div className="font-semibold">{o.ad}</div>
                   <div className="text-xs text-muted-foreground">{o.aciklama}</div>
-                  {o.runner_acik && <div className="text-xs text-amber-400">Runner Control'de açık{o.runner_port ? ` (port ${o.runner_port})` : ''}</div>}
+                  {o.runner_acik && <div className="text-xs text-amber-400">{t('farm.openInRunner')}{o.runner_port ? ` (${t('farm.port', { port: o.runner_port })})` : ''}</div>}
                 </div>
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>
-                  {d.etiket}
+                  {t(d.etiket)}
                 </span>
               </div>
               {o.model && (
@@ -140,7 +142,7 @@ export default function Farm() {
                 >
                   {!(o.tur === 'stt' ? data.stt_modeller : data.modeller).some((m) => m.dosya === o.model) && (
                     <option value={o.model} disabled>
-                      ({o.model.replace(/(-\d{5}-of-\d{5})?\.(gguf|bin)$/, '')}, dosya yok)
+                      {t('farm.fileMissing', { name: o.model.replace(/(-\d{5}-of-\d{5})?\.(gguf|bin)$/, '') })}
                     </option>
                   )}
                   {(o.tur === 'stt' ? data.stt_modeller : data.modeller).map((m) => (
@@ -164,7 +166,7 @@ export default function Farm() {
                   ) : (
                     <Play className="h-4 w-4" />
                   )}
-                  {acik ? 'Durdur' : 'Başlat'}
+                  {acik ? t('common.stop') : t('common.start')}
                 </button>
               </div>
             </div>
@@ -174,13 +176,13 @@ export default function Farm() {
 
       {data?.runner?.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-lg font-semibold">Runner Control'de çalışanlar</h2>
+          <h2 className="text-lg font-semibold">{t('farm.runnerRunning')}</h2>
           {data.runner.map((r) => (
             <div key={r.id} className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
               <div>
                 <div className="font-semibold">{r.ad}</div>
                 <div className="text-xs text-muted-foreground font-mono">
-                  Port {r.port}{r.bellek_gb != null ? ` · ${r.bellek_gb} GB` : ''}
+                  {t('farm.portLabel', { port: r.port })}{r.bellek_gb != null ? ` · ${r.bellek_gb} GB` : ''}
                 </div>
               </div>
               <button
@@ -189,7 +191,7 @@ export default function Farm() {
                 className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
               >
                 {busy === r.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Square className="h-4 w-4" />}
-                Durdur
+                {t('common.stop')}
               </button>
             </div>
           ))}

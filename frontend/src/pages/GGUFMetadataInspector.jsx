@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react';
 import { FileText, Image, Cpu as CPU, Layers, MemoryStick as Memory, CircuitBoard as Chip, Activity, AlertTriangle } from 'lucide-react';
 import { ggufApi } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
+import { useT } from '@/lib/i18n';
 
 export default function GGUFMetadataInspector() {
+  const { t } = useT();
   const [localModels, setLocalModels] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [metadata, setMetadata] = useState(null);
@@ -32,7 +34,7 @@ export default function GGUFMetadataInspector() {
       const res = await ggufApi.getMetadata(filename);
       setMetadata(res.data);
     } catch (e) {
-      setError(e.response?.data?.detail || e.message || 'Bilinmeyen hata');
+      setError(e.response?.data?.detail || e.message || t('insp.unknownError'));
       console.error('Failed to read metadata:', e);
     } finally {
       setLoading(false);
@@ -51,11 +53,9 @@ export default function GGUFMetadataInspector() {
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold">GGUF Metadata Inspector</h2>
+          <h2 className="text-3xl font-bold">{t('insp.title')}</h2>
           <p className="text-muted-foreground">
-            .gguf dosyasının binary header'ını okumak için modele tıklayın. Belleğe
-            yüklenmeden mimari, katman sayısı, bağlam uzunluğu ve chat template
-            bilgileri gösterilir.
+            {t('insp.intro')}
           </p>
         </div>
       </div>
@@ -63,10 +63,10 @@ export default function GGUFMetadataInspector() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Model list */}
         <div className="lg:col-span-4 border rounded-lg p-6 bg-card">
-          <h3 className="font-semibold mb-4">Yerel GGUF Dosyaları</h3>
+          <h3 className="font-semibold mb-4">{t('insp.localFiles')}</h3>
           <div className="space-y-2">
             {localModels.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Yerel GGUF dosyası bulunamadı.</p>
+              <p className="text-xs text-muted-foreground">{t('insp.noFiles')}</p>
             ) : (
               localModels.map((m) => (
                 <div
@@ -86,7 +86,7 @@ export default function GGUFMetadataInspector() {
                   </div>
                   {m.metadata && (
                     <div className="text-xs text-muted-foreground mt-1">
-                      {m.metadata.architecture} • {m.metadata.block_count} katman
+                      {m.metadata.architecture} • {t('insp.layersShort', { n: m.metadata.block_count })}
                     </div>
                   )}
                 </div>
@@ -100,7 +100,7 @@ export default function GGUFMetadataInspector() {
           {!selectedFile ? (
             <div className="h-64 flex flex-col items-center justify-center text-muted-foreground">
               <FileText className="h-12 w-12 mb-2 opacity-50" />
-              <p>Bir model dosyası seçin</p>
+              <p>{t('insp.pick')}</p>
             </div>
           ) : loading ? (
             <div className="h-64 flex items-center justify-center">
@@ -109,7 +109,7 @@ export default function GGUFMetadataInspector() {
           ) : error ? (
             <div className="h-64 flex flex-col items-center justify-center text-destructive text-center px-4">
               <AlertTriangle className="h-8 w-8 mb-2" />
-              <p>Okunamadı: {error}</p>
+              <p>{t('insp.readFail', { msg: error })}</p>
             </div>
           ) : metadata ? (
             <>
@@ -121,13 +121,13 @@ export default function GGUFMetadataInspector() {
               </div>
 
               <div className="grid grid-cols-2 gap-4 mb-6">
-                {metaRow('Mimari', metadata.architecture, CPU)}
-                {metaRow('Katman Sayısı', metadata.block_count, Layers)}
-                {metaRow('Bağlam Uzunluğu', metadata.context_length, Memory)}
-                {metaRow('Embedding Boyutu', metadata.embedding_length, Chip)}
-                {metaRow('Kelime Hazinesi', metadata.vocab_size, Activity)}
-                {metaRow('Tensor Sayısı', metadata.tensor_count, Activity)}
-                {metaRow('Rope Türü', metadata.rope_type || '—', Chip)}
+                {metaRow(t('insp.arch'), metadata.architecture, CPU)}
+                {metaRow(t('insp.layers'), metadata.block_count, Layers)}
+                {metaRow(t('insp.ctx'), metadata.context_length, Memory)}
+                {metaRow(t('insp.embed'), metadata.embedding_length, Chip)}
+                {metaRow(t('insp.vocab'), metadata.vocab_size, Activity)}
+                {metaRow(t('insp.tensors'), metadata.tensor_count, Activity)}
+                {metaRow(t('insp.rope'), metadata.rope_type || '—', Chip)}
               </div>
 
               {metadata.chat_template && (
@@ -141,7 +141,7 @@ export default function GGUFMetadataInspector() {
 
               {(metadata.mmproj_path || metadata.lora_adapters.length > 0) && (
                 <div className="mt-6">
-                  <h4 className="font-semibold mb-2">Eşleştirilmiş Dosyalar</h4>
+                  <h4 className="font-semibold mb-2">{t('insp.paired')}</h4>
                   {metadata.mmproj_path && (
                     <div className="flex items-center gap-2 mb-2 text-sm">
                       <Image className="h-4 w-4" /> <span>{metadata.mmproj_path}</span>
@@ -157,7 +157,7 @@ export default function GGUFMetadataInspector() {
 
               {!metadata.chat_template && !metadata.mmproj_path && metadata.lora_adapters.length === 0 && (
                 <div className="mt-6 p-3 bg-muted rounded text-xs">
-                  <AlertTriangle className="h-4 w-4 mr-1" /> Chat template, mmproj veya LoRA adapter bilgisi bulunamadı.
+                  <AlertTriangle className="h-4 w-4 mr-1" /> {t('insp.noInfo')}
                 </div>
               )}
             </>

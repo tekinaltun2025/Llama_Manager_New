@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Sliders, Save, Play, Trash2, RefreshCw } from 'lucide-react';
+import { useT, getLang } from '@/lib/i18n';
 
 /**
  * Parameter Studio — llama-server başlatma presetleri.
@@ -10,9 +11,9 @@ import { Sliders, Save, Play, Trash2, RefreshCw } from 'lucide-react';
  */
 
 const SLIDERS = [
-  { key: 'n_ctx', label: 'Bağlam (n_ctx)', min: 512, max: 32768, step: 512, int: true },
-  { key: 'n_gpu_layers', label: 'GPU katmanı', min: 0, max: 999, step: 1, int: true },
-  { key: 'n_threads', label: 'CPU iş parçacığı', min: 1, max: 64, step: 1, int: true },
+  { key: 'n_ctx', label: 'ps.ctx', min: 512, max: 32768, step: 512, int: true },
+  { key: 'n_gpu_layers', label: 'ps.gpuLayers', min: 0, max: 999, step: 1, int: true },
+  { key: 'n_threads', label: 'ps.threads', min: 1, max: 64, step: 1, int: true },
   { key: 'n_batch', label: 'n_batch', min: 32, max: 2048, step: 32, int: true },
   { key: 'temperature', label: 'Temperature', min: 0, max: 2, step: 0.01 },
   { key: 'top_k', label: 'top_k', min: 0, max: 200, step: 1, int: true },
@@ -21,14 +22,14 @@ const SLIDERS = [
   { key: 'repeat_penalty', label: 'repeat_penalty', min: 1, max: 2, step: 0.01 },
   { key: 'presence_penalty', label: 'presence_penalty', min: 0, max: 2, step: 0.01 },
   { key: 'frequency_penalty', label: 'frequency_penalty', min: 0, max: 2, step: 0.01 },
-  { key: 'seed', label: 'seed (-1 = rastgele)', min: -1, max: 100000, step: 1, int: true },
+  { key: 'seed', label: 'ps.seed', min: -1, max: 100000, step: 1, int: true },
 ];
 
 const FLAGS = [
   { key: 'flash_attn', label: 'flash_attn' },
   { key: 'no_mmap', label: 'no_mmap' },
   { key: 'mlock', label: 'mlock' },
-  { key: 'jinja', label: 'jinja (sohbet şablonu)' },
+  { key: 'jinja', label: 'ps.jinja' },
 ];
 
 const DEFAULTS = {
@@ -57,6 +58,7 @@ const fmt = (key, value) => {
 };
 
 export default function ParameterStudio() {
+  const { t, lang } = useT();
   const [presets, setPresets] = useState([]);
   const [name, setName] = useState('');
   const [params, setParams] = useState(DEFAULTS);
@@ -68,7 +70,7 @@ export default function ParameterStudio() {
 
   const api = async (path, opts = {}) => {
     const res = await fetch(path, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Lang': getLang() },
       ...opts,
     });
     if (!res.ok) {
@@ -97,11 +99,11 @@ export default function ParameterStudio() {
 
   useEffect(() => {
     loadLists();
-  }, []);
+  }, [lang]);
 
   const save = async () => {
     if (!name.trim()) {
-      setMsg({ type: 'err', text: 'Preset adı gerekli.' });
+      setMsg({ type: 'err', text: t('ps.errName') });
       return;
     }
     setBusy('save');
@@ -110,7 +112,7 @@ export default function ParameterStudio() {
         method: 'POST',
         body: JSON.stringify({ name: name.trim(), params }),
       });
-      setMsg({ type: 'ok', text: `"${name.trim()}" kaydedildi.` });
+      setMsg({ type: 'ok', text: t('ps.saved', { name: name.trim() }) });
       await loadLists();
     } catch (e) {
       setMsg({ type: 'err', text: e.message });
@@ -133,7 +135,7 @@ export default function ParameterStudio() {
 
   const launch = async () => {
     if (!name.trim() || !model) {
-      setMsg({ type: 'err', text: 'Preset adı ve model seçilmeli.' });
+      setMsg({ type: 'err', text: t('ps.errNameModel') });
       return;
     }
     setBusy('launch');
@@ -168,14 +170,12 @@ export default function ParameterStudio() {
           onClick={loadLists}
           className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Yenile
+          <RefreshCw className="h-3.5 w-3.5" /> {t('common.refresh')}
         </button>
       </div>
 
       <p className="text-sm text-muted-foreground">
-        Değerler llama-server başlatılırken bayrak olarak geçer ve preset olarak saklanır
-        (<code>GET/POST /api/runner/presets</code>). Sohbet başına anlık örnekleme için Playground
-        sayfasını kullanın.
+        {t('ps.intro1')}<code>GET/POST /api/runner/presets</code>{t('ps.intro2')}
       </p>
 
       {msg && (
@@ -192,9 +192,9 @@ export default function ParameterStudio() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="rounded-xl border border-border bg-card p-5 space-y-3">
-          <h3 className="font-semibold">Presetler</h3>
+          <h3 className="font-semibold">{t('ps.presets')}</h3>
           {presets.length === 0 && (
-            <p className="text-xs text-muted-foreground">Henüz preset yok.</p>
+            <p className="text-xs text-muted-foreground">{t('ps.noPresets')}</p>
           )}
           <div className="space-y-2">
             {presets.map((p) => (
@@ -216,15 +216,15 @@ export default function ParameterStudio() {
                   disabled={busy === p.name}
                   className="mt-1 inline-flex items-center gap-1 text-[11px] text-destructive hover:underline disabled:opacity-40"
                 >
-                  <Trash2 className="h-3 w-3" /> sil
+                  <Trash2 className="h-3 w-3" /> {t('ps.delete')}
                 </button>
               </div>
             ))}
           </div>
 
           <div className="pt-2 border-t border-border space-y-2">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">Çalışanlar</div>
-            {active.length === 0 && <p className="text-xs text-muted-foreground">Yok.</p>}
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">{t('ps.running')}</div>
+            {active.length === 0 && <p className="text-xs text-muted-foreground">{t('ps.none')}</p>}
             {active.map((a) => (
               <div key={a.port} className="text-[11px] font-mono text-muted-foreground truncate">
                 :{a.port} {a.model_name} · {a.status}
@@ -236,11 +236,11 @@ export default function ParameterStudio() {
         <section className="lg:col-span-2 rounded-xl border border-border bg-card p-5 space-y-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex-1 min-w-[12rem]">
-              <label className="block text-xs text-muted-foreground mb-1">Preset adı</label>
+              <label className="block text-xs text-muted-foreground mb-1">{t('ps.presetName')}</label>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="örn. qwen-uzun-baglam"
+                placeholder={t('ps.presetPlaceholder')}
                 className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
               />
             </div>
@@ -251,7 +251,7 @@ export default function ParameterStudio() {
                 onChange={(e) => setModel(e.target.value)}
                 className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-mono"
               >
-                <option value="">— seç —</option>
+                <option value="">{t('ps.pick')}</option>
                 {models.map((m) => (
                   <option key={m} value={m}>
                     {m}
@@ -265,7 +265,7 @@ export default function ParameterStudio() {
             {SLIDERS.map((s) => (
               <div key={s.key}>
                 <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>{s.label}</span>
+                  <span>{t(s.label)}</span>
                   <span className="font-mono text-foreground/90">{fmt(s.key, params[s.key])}</span>
                 </div>
                 <input
@@ -292,7 +292,7 @@ export default function ParameterStudio() {
                   onChange={(e) => setParams((p) => ({ ...p, [f.key]: e.target.checked }))}
                   className="accent-primary"
                 />
-                {f.label}
+                {t(f.label)}
               </label>
             ))}
           </div>
@@ -303,14 +303,14 @@ export default function ParameterStudio() {
               disabled={busy === 'save'}
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              <Save className="h-4 w-4" /> {busy === 'save' ? 'Kaydediliyor…' : 'Preset olarak kaydet'}
+              <Save className="h-4 w-4" /> {busy === 'save' ? t('ps.saving') : t('ps.saveAs')}
             </button>
             <button
               onClick={launch}
               disabled={busy === 'launch'}
               className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm hover:bg-secondary disabled:opacity-50"
             >
-              <Play className="h-4 w-4" /> {busy === 'launch' ? 'Başlatılıyor…' : 'Bu presetle başlat'}
+              <Play className="h-4 w-4" /> {busy === 'launch' ? t('ps.launching') : t('ps.launch')}
             </button>
             <button
               onClick={() => {
@@ -319,7 +319,7 @@ export default function ParameterStudio() {
               }}
               className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm hover:bg-secondary"
             >
-              Varsayılanlara dön
+              {t('ps.reset')}
             </button>
           </div>
         </section>
