@@ -23,7 +23,7 @@ def _resolve_llama_bin(name: str) -> str:
 class Settings(BaseSettings):
     # Application
     APP_NAME: str = "llama manager"
-    APP_VERSION: str = "1.0.10"
+    APP_VERSION: str = "1.0.11"
     DEBUG: bool = True
     
     # Backend Server
@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     MODELS_DIR: str = os.path.abspath(
         os.path.join(os.path.dirname(__file__), "../../models")
     )
+    # Yeni modeller için taranan klasörler (":" ile ayrılır); boşsa tarama kapalı
+    MODEL_SOURCE_DIRS: str = "~/.lmstudio/models"
     LLAMA_SERVER_PATH: str = _resolve_llama_bin("llama-server")
     LLAMA_QUANTIZE_PATH: str = _resolve_llama_bin("llama-quantize")
     LLAMA_BENCH_PATH: str = _resolve_llama_bin("llama-bench")

@@ -2,6 +2,14 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.11 — 2026-12-23
+
+### Added
+- **New models appear by themselves.** The LM Studio folder (`MODEL_SOURCE_DIRS`) is scanned every
+  30 seconds and new models are symlinked into the models folder. Incomplete split models are
+  skipped. A model you delete in the panel stays hidden (listed in
+  `backend/data/hidden_models.json`; remove its line to get it back).
+
 ## 1.0.10 — 2026-12-23
 
 ### Added

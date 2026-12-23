@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.10** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.11** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Runner Control |
 |---|---|
@@ -112,6 +112,7 @@ Copy `backend/.env.example` to `backend/.env` and edit:
 | Variable | Default | Meaning |
 |---|---|---|
 | `MODELS_DIR` | `<repo>/models` | Where `.gguf` files live |
+| `MODEL_SOURCE_DIRS` | `~/.lmstudio/models` | Folders (`:`-separated) scanned every 30 s; new models are linked into `MODELS_DIR`. Empty turns it off |
 | `LLAMA_SERVER_PATH` | auto-detected | `llama-server` binary |
 | `LLAMA_QUANTIZE_PATH` | auto-detected | `llama-quantize` binary |
 | `LLAMA_BENCH_PATH` | auto-detected | `llama-bench` binary |

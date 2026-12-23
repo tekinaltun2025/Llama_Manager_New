@@ -11,7 +11,7 @@ from app.models.schemas import ModelFile
 from app.services.gguf_metadata import is_listable_model
 from app.i18n import L
 from app.api import farm
-from app.services import memory
+from app.services import memory, model_links
 from app.services.process_manager import process_manager, _model_file
 
 router = APIRouter(prefix="/api/models", tags=["models"])
@@ -77,6 +77,7 @@ async def delete_model(name: str):
     if any(os.path.realpath(p.model_path) == real for p in process_manager.get_all_processes()) or await farm.uses_file(real):
         raise HTTPException(status_code=409, detail=L("This model is running. Stop it first.", "Bu model çalışıyor. Önce durdur."))
     parts = _parts(path)
+    model_links.hide(os.path.basename(path))  # otomatik tarama yeniden eklemesin
     for p in parts:
         os.unlink(p)  # kısayolun hedefine dokunmaz
     return {"deleted": [os.path.basename(p) for p in parts]}
