@@ -2,6 +2,21 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.10 — 2026-12-23
+
+### Added
+- **Editable settings.** Default language, memory safety margin, Runner default context / GPU
+  layers, idle auto-unload and startup preset can be changed on the Settings page (stored in
+  `backend/data/settings.json`). Host, port, paths and secrets stay read-only.
+- **Model delete and disk usage** on the Settings page. Deleting asks you to type the model name,
+  removes only the link when the model is a symlink, and is refused while the model is in use.
+- **Connect** button on every running model (Farm, NPU, Runner): base URL, model name and a
+  copyable `curl` example.
+- **Why did it fail?** Farm and NPU cards show the last error and a "Show log" link.
+- **Idle auto-unload** for Runner models (off by default; never unloads when activity is unknown).
+- **Startup preset** (none by default; skipped when anything is already running).
+- **Try boxes** on the speech recognition, voice and OCR cards while the service is running.
+
 ## 1.0.9 — 2026-12-23
 
 ### Changed

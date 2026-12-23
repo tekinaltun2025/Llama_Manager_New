@@ -21,7 +21,9 @@ import {
   runnerApi,
   modelsApi,
   ggufApi,
+  settingsApi,
 } from '@/lib/api';
+import ConnectButton from '@/components/ConnectButton';
 
 const SAMPLING_PRESETS = [
   { name: 'Default', label: 'rc.samp.Default', params: { temperature: 0.8, top_k: 40, top_p: 0.95, repeat_penalty: 1.1 } },
@@ -111,6 +113,13 @@ export default function RunnerControl() {
   useEffect(() => {
     loadAvailableModels();
     loadPresets();
+    // Ayarlar'daki varsayılan bağlam ve GPU katmanı
+    settingsApi
+      .get()
+      .then(({ data }) =>
+        setParams((p) => ({ ...p, n_ctx: data.values.runner_default_ctx, n_gpu_layers: data.values.runner_default_gpu_layers }))
+      )
+      .catch(() => {});
   }, []);
 
   const loadAvailableModels = async () => {
@@ -260,6 +269,7 @@ export default function RunnerControl() {
                   </div>
                 </div>
                 <div className="flex gap-2">
+                  {proc.status === 'running' && <ConnectButton source="runner" model={proc.model_name} />}
                   <button
                     onClick={() => handleUnload(proc.model_name)}
                     className="px-3 py-1.5 border border-destructive text-destructive rounded-md text-sm hover:bg-destructive/10"

@@ -24,6 +24,14 @@ export const authApi = {
 // Models API
 export const modelsApi = {
   list: () => api.get('/models/'),
+  disk: () => api.get('/models/disk'),
+  remove: (name) => api.delete(`/models/${encodeURIComponent(name)}`),
+};
+
+// Düzenlenebilir ayarlar
+export const settingsApi = {
+  get: () => api.get('/settings'),
+  put: (values) => api.put('/settings', values),
 };
 
 // GGUF API (MODÜL A)
@@ -54,6 +62,18 @@ export const farmApi = {
   npuModel: (model) => api.post('/farm/npu/model', { model }),
   preset: (ad) => api.post(`/farm/preset/${ad}`),
   runnerStop: (ad) => api.post(`/farm/runner/${encodeURIComponent(ad)}/stop`),
+  log: (id) => api.get(`/farm/${id}/log`),
+  // Deneme kutusu: ses/görsel dosyası ya da okunacak yazı (tts ses döndürür)
+  tryFile: (id, file) => {
+    const f = new FormData();
+    f.append('file', file);
+    return api.post(`/farm/${id}/try`, f);
+  },
+  tryText: (id, text) => {
+    const f = new FormData();
+    f.append('text', text);
+    return api.post(`/farm/${id}/try`, f, { responseType: 'blob' });
+  },
 };
 
 // Runner API (MODÜL B)
@@ -78,6 +98,8 @@ export const runnerApi = {
 export const chatApi = {
   // Şu an sohbet edilebilen modeller: Runner, çiftlik (llama-swap) ve NPU
   targets: () => api.get('/chat/targets'),
+  // Çalışan modellere bağlanma bilgisi (base URL, model adı)
+  connect: () => api.get('/chat/connect'),
   chat: (model_name, prompt, params) =>
     api.post('/chat', { model_name, prompt, ...params }, { responseType: 'text' }),
 };

@@ -1,14 +1,20 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from typing import Any, Dict, List, Optional
+
+import re
 
 import httpx
 
 from app.api import farm
 from app.models.schemas import ChatRequest, ModelStatus
+from app.services import idle
 from app.services.process_manager import process_manager
 from app.config import settings
 from app.i18n import L
+
+_AD = re.compile(r"[A-Za-z0-9.-]+")  # ad ya da IPv4
+_V6 = re.compile(r"[0-9A-Fa-f:.]+")  # köşeli parantezsiz IPv6
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -28,6 +34,29 @@ async def chat_targets() -> List[Dict[str, str]]:
            for p in process_manager.get_all_processes() if p.status == ModelStatus.RUNNING]
     out += await farm.chat_targets()
     return [{"id": f"{t['source']}:{t['model']}", **t} for t in out]
+
+
+@router.get("/connect")
+async def connect_info(request: Request) -> List[Dict[str, Any]]:
+    """Çalışan modellere bağlanma bilgisi: OpenAI uyumlu /v1 adresi ve model adı. Gizli bilgi yok.
+    0.0.0.0'da dinleyen model için isteğin geldiği adres, 127.0.0.1'de dinleyen için yalnızca yerel."""
+    hedefler = [{"source": "runner", "model": p.model_name, "host": settings.LLAMA_SERVER_HOST, "port": p.port}
+                for p in process_manager.get_all_processes() if p.status == ModelStatus.RUNNING]
+    out = []
+    for t in hedefler + await farm.connect_targets():
+        host = t["host"]
+        yerel = host in ("127.0.0.1", "localhost", "::1")
+        if yerel:
+            host = "127.0.0.1"
+        elif host in ("0.0.0.0", "::", ""):
+            host = request.url.hostname or ""
+            if not (_AD.fullmatch(host) or _V6.fullmatch(host)):
+                host = "127.0.0.1"
+        if ":" in host:
+            host = f"[{host}]"
+        out.append({"id": f"{t['source']}:{t['model']}", "source": t["source"], "model": t["model"],
+                    "base_url": f"http://{host}:{t['port']}/v1", "local_only": yerel})
+    return out
 
 
 @router.post("")
@@ -66,6 +95,7 @@ async def chat_proxy(request: ChatRequest):
 
     if request.source == "runner":
         target_url = f"http://{settings.LLAMA_SERVER_HOST}:{process_info.port}/v1/chat/completions"
+        idle.touch(request.model_name)
     else:
         # Çiftlik/NPU: istek anında hazır değilse 409 (llama-swap yüklü olmayan modeli yüklerdi)
         target_url = await farm.chat_url(request.source, request.model_name)

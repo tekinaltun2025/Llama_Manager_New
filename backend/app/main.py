@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -12,6 +12,7 @@ from app import auth
 from app.auth import AuthMiddleware
 from app.api import models, runner, chat, websockets, hardware, gguf, arena, studio, farm
 from app.services.process_manager import process_manager
+from app.services import idle, user_settings
 from app.services.websocket_manager import connection_manager
 from app.services.hardware_monitor import hardware_monitor # Bu dosyayı önceki projeden alacağız
 
@@ -36,8 +37,13 @@ async def lifespan(app: FastAPI):
     adopted = await process_manager.adopt_existing()
     if adopted:
         print(f"Devralınan süreçler: {', '.join(adopted)}")
+    # Boşta durdurma döngüsü (ayar 0 iken bir şey yapmaz) ve ayarlıysa bir kez başlangıç düzeni
+    tasks = [asyncio.create_task(idle.loop()), asyncio.create_task(farm.apply_startup_preset())]
 
     yield
+
+    for t in tasks:
+        t.cancel()
     
     # systemd birimindeki modeller kapanışta durdurulmaz; yalnızca açık Durdur ile durur.
     print("Shutting down... Terminating model processes that are not in their own systemd unit.")
@@ -58,7 +64,7 @@ app.add_middleware(
 
 @app.middleware("http")
 async def lang_middleware(request: Request, call_next):
-    set_lang(request.headers.get("x-lang"))
+    set_lang(request.headers.get("x-lang") or user_settings.load()["language"])
     return await call_next(request)
 
 
@@ -98,6 +104,23 @@ async def config():
         "backend_port": settings.PORT,
         "telemetry_interval": settings.TELEMETRY_INTERVAL,
     }
+
+
+def _preset_list() -> list:
+    return [{"id": k, "name": L(*a)} for k, (a, _) in farm.PRESET_ADLARI.items()]
+
+
+@app.get("/api/settings")
+async def get_settings():
+    """Arayüzden değiştirilebilen ayarlar (gizli bilgi yok) ve başlangıç düzeni seçenekleri."""
+    return {"values": user_settings.load(farm.PRESETS), "defaults": user_settings.DEFAULTS,
+            "ranges": user_settings.RANGES, "presets": _preset_list()}
+
+
+@app.put("/api/settings")
+async def put_settings(changes=Body(...)):
+    return {"values": user_settings.update(changes, farm.PRESETS), "defaults": user_settings.DEFAULTS,
+            "ranges": user_settings.RANGES, "presets": _preset_list()}
 
 
 # --- Üretim derlemesi (frontend/dist) varsa tek porttan servis edilir ---

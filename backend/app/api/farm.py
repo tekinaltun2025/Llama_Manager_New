@@ -1,5 +1,6 @@
 """Çiftlik: makinedeki yapay zekâ servislerini tek tıkla başlatıp durdurur."""
 import asyncio
+import base64
 import os
 import json
 import math
@@ -8,16 +9,18 @@ import shutil
 import signal
 import time
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
 import psutil
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, HTTPException, Request, Response
+from starlette.datastructures import UploadFile
 
 from app.config import settings
 from app.i18n import L
 from app.services.gguf_metadata import is_listable_model
 from app.services.hardware_monitor import hardware_monitor
-from app.services import memory
+from app.services import memory, user_settings
 from app.services.process_manager import process_manager
 
 router = APIRouter(prefix="/api/farm", tags=["farm"])
@@ -69,6 +72,12 @@ def _denetle(d: dict):
         if i["type"] != "model":
             metin(i.get("unit"), f"items[{n}].unit")
         gerek(isinstance(i.get("chat", True), bool), f"items[{n}].chat must be true or false")
+        if "try" in i:
+            t = i["try"]
+            gerek(isinstance(t, dict) and {"stt": "stt", "tts": "unit", "ocr": "model"}.get(t.get("kind")) == i["type"],
+                  f"items[{n}].try.kind must be stt (stt item), tts (unit item) or ocr (model item)")
+            if t["kind"] == "tts":
+                gerek(isinstance(t.get("url"), str) and t["url"].startswith(("http://", "https://")), f"items[{n}].try.url must be an http URL")
         _iki_dil(i.get("name"), f"items[{n}].name")
         _iki_dil(i.get("description"), f"items[{n}].description")
         turler[i["id"]] = i["type"]
@@ -130,12 +139,15 @@ NPU_FLM = DEFS["npu"]["flm"]
 NPU_PORT = DEFS["npu"]["port"]
 _npu_cache = None  # (zaman, {etiket: footprint}) ya da (zaman, None): flm list başarısız
 _npu_lock = asyncio.Lock()
+_npu_beklenen = False  # panelden başlatıldı, Durdur denmedi (--collect: çöken birim "failed" kalmaz)
 
 # id -> ((ad_en, ad_tr), (açıklama_en, açıklama_tr), tür, birim). tür: model | unit | stt
 ITEMS = {i["id"]: (_iki_dil(i["name"], ""), _iki_dil(i["description"], ""), i["type"], i.get("unit", ""))
          for i in DEFS["items"]}
 SOHBET = {i["id"]: i.get("chat", True) for i in DEFS["items"]}  # llama-swap modeli sohbet edilebilir mi
+DENE = {i["id"]: i["try"] for i in DEFS["items"] if "try" in i}  # "Dene" kutusu: {"kind": stt|tts|ocr, "url": ...}
 _loading: set = set()  # arka planda yüklenmekte olan modeller
+_hatalar: dict = {}  # id -> son başlatma hatası (llama-swap /running hatayı bildirmez)
 _tasks: set = set()
 
 
@@ -229,9 +241,22 @@ async def _bellek_kontrol(basla: list, serbest: list):
     """Başlatılacak kapalı modeller sığmıyorsa 409. `serbest`: kapanacak yuvalar (belleği boşa sayılır)."""
     running = await _swap_running()
     st = {i: await _item_status(i, running) for i in set(basla) | set(serbest)}
-    gerekli = sum(_gerekli_gb(i) for i in basla if st[i]["durum"] == "kapali")
-    bos = _bos_gb() + sum(st[i]["bellek_gb"] or 0 for i in serbest if i not in basla and st[i]["durum"] != "kapali")
+    gerekli = sum(_gerekli_gb(i) for i in basla if st[i]["durum"] in ("kapali", "hata"))
+    bos = _bos_gb() + sum(st[i]["bellek_gb"] or 0 for i in serbest if i not in basla and st[i]["durum"] not in ("kapali", "hata"))
     memory.kontrol(gerekli, bos)
+
+
+async def uses_file(real: str) -> bool:
+    """Açık ya da yüklenen bir çiftlik yuvası bu dosyayı (gerçek yol) kullanıyor mu?"""
+    running = await _swap_running()
+    for id_, (_, _, tur, _) in ITEMS.items():
+        if tur == "model" and (id_ in running or id_ in _loading):
+            try:
+                if real in _slot_files(id_):
+                    return True
+            except (OSError, TypeError):
+                return True  # bilinmiyorsa silme
+    return False
 
 
 def _listable() -> list:
@@ -367,10 +392,16 @@ def _runner_durum(p) -> str:
     return {"running": "acik", "loading": "yukleniyor"}.get(getattr(p.status, "value", p.status), "kapali")
 
 
+async def _unit_hatasi(unit: str) -> str:
+    _, out = await _exec(*SYSTEMCTL, "show", "-p", "Result", "--value", unit)
+    neden = out.strip() or "?"
+    return L(f"Service failed ({neden}). See the log.", f"Servis hata verdi ({neden}). Kayda bak.")
+
+
 async def _item_status(id_: str, running: dict) -> dict:
     ad, aciklama, tur, ayr = ITEMS[id_]
     ad, aciklama = L(*ad), L(*aciklama)
-    durum, pids, extra = "kapali", [], {}
+    durum, pids, extra, hata = "kapali", [], {}, None
     runner = _runner_by_file()
     model = _slot_model(id_) if tur == "model" else None
     try:
@@ -390,15 +421,22 @@ async def _item_status(id_: str, running: dict) -> dict:
         elif tur == "stt":
             pid = _listener_pid(STT_PORT)
             durum, pids = ("acik", [pid]) if pid else ("kapali", [])
+            if not pid and (await _unit(ayr))[0] == "failed":
+                durum, hata = "hata", await _unit_hatasi(ayr)
         else:
             active, main = await _unit(ayr)
             durum = {"active": "acik", "activating": "yukleniyor"}.get(active, "kapali")
             pids = [main] if main else []
+            if active == "failed":
+                durum, hata = "hata", await _unit_hatasi(ayr)
     except Exception:
         durum, pids = "kapali", []
+    if tur == "model" and durum == "kapali" and id_ in _hatalar:
+        durum, hata = "hata", L("Start failed: ", "Başlatılamadı: ") + _hatalar[id_]
     return {
         "id": id_, "ad": ad, "aciklama": aciklama, "tur": tur, "durum": durum,
-        "bellek_gb": _rss_gb(pids) if durum != "kapali" else None,
+        "bellek_gb": _rss_gb(pids) if durum in ("acik", "yukleniyor") else None,
+        "hata": hata, "dene": DENE[id_]["kind"] if id_ in DENE and durum == "acik" else None,
         **({"model": model, "runner_acik": model in runner} if tur == "model" else {}),
         **({"model": os.path.basename(_stt_yol())} if tur == "stt" else {}),
         **extra,
@@ -440,10 +478,13 @@ async def status():
 async def _warm(id_: str):
     """Modeli açmak için ona küçük bir istek atar (llama-swap isteğe göre yükler)."""
     try:
-        await _swap("POST", "/v1/chat/completions", timeout=1800, json={
+        r = await _swap("POST", "/v1/chat/completions", timeout=1800, json={
             "model": id_, "messages": [{"role": "user", "content": "hi"}], "max_tokens": 1})
-    except Exception:
-        pass
+        if r.status_code >= 400 and id_ in _loading:
+            _hatalar[id_] = r.text.strip()[:300] or f"HTTP {r.status_code}"
+    except Exception as e:
+        if id_ in _loading:  # Durdur ile kesildiyse hata sayılmaz
+            _hatalar[id_] = type(e).__name__
     finally:
         _loading.discard(id_)
 
@@ -460,6 +501,7 @@ async def _systemctl(eylem: str, birim: str, id_: str):
 async def _start(id_: str):
     tur, ayr = ITEMS[id_][2], ITEMS[id_][3]
     if tur == "model":
+        _hatalar.pop(id_, None)
         _loading.add(id_)
         t = asyncio.create_task(_warm(id_))
         _tasks.add(t)
@@ -472,6 +514,7 @@ async def _stop(id_: str):
     tur, ayr = ITEMS[id_][2], ITEMS[id_][3]
     if tur == "model":
         _loading.discard(id_)
+        _hatalar.pop(id_, None)
         try:
             await _swap("POST", f"/api/models/unload/{id_}", timeout=60)
         except httpx.HTTPError:
@@ -598,11 +641,16 @@ async def _npu_info() -> dict:
     durum = {"active": "acik", "activating": "yukleniyor", "deactivating": "yukleniyor", "failed": "hata"}.get(active, "kapali")
     if durum == "acik" and not await _npu_ready():
         durum = "yukleniyor"
+    if durum == "kapali" and _npu_beklenen:
+        durum = "hata"
     return {
         "id": "npu", "ad": L("NPU model", "NPU modeli"),
         "aciklama": L("Small model on the NPU; low power, leaves the GPU free",
                       "NPU'da küçük model; az güç harcar, ekran kartını boş bırakır"),
         "durum": durum, "birim": active, "uygun": neden is None, "neden": neden, "model": model,
+        "hata": (await _unit_hatasi(NPU_UNIT) if active == "failed" else
+                 L("NPU model stopped unexpectedly. See the log.", "NPU modeli beklenmedik biçimde durdu. Kayda bak."))
+                if durum == "hata" else None,
         "modeller": list(modeller), "footprint_gb": modeller.get(model),
         "adres": f"http://127.0.0.1:{NPU_PORT}/v1",
         "bellek_gb": modeller.get(model) if durum in ("acik", "yukleniyor") else None,
@@ -610,6 +658,8 @@ async def _npu_info() -> dict:
 
 
 async def _npu_stop():
+    global _npu_beklenen
+    _npu_beklenen = False
     if (await _unit(NPU_UNIT))[0] in ("", "inactive"):
         return
     rc, _ = await _exec(*SYSTEMCTL, "stop", NPU_UNIT)
@@ -651,6 +701,132 @@ async def chat_url(source: str, model: str) -> str:
         f"'{model}' çalışmıyor ya da hazır değil. Önce Çiftlik sayfasından başlat."))
 
 
+async def connect_targets() -> list:
+    """Bağlan bilgisi için hazır çiftlik ve NPU modelleri: dinlenen adres ve model adı."""
+    u = urlparse(SWAP)
+    out = [{"source": "farm", "model": m, "host": u.hostname or "", "port": u.port or 80}
+           for m, state in (await _swap_running()).items() if state == "ready"]
+    npu = await _npu_model()
+    if npu:
+        out.append({"source": "npu", "model": npu, "host": "127.0.0.1", "port": NPU_PORT})
+    return out
+
+
+async def apply_startup_preset() -> Optional[str]:
+    """Panel açılışında Ayarlar'daki başlangıç düzenini bir kez uygular. Yalnızca ayar seçiliyse,
+    hiçbir şey çalışmıyorsa ve bellek yetiyorsa (düzenin kendi denetimi). Varsayılan: yok."""
+    ad = user_settings.load(PRESETS)["startup_preset"]
+    if not ad:
+        return None
+    try:  # llama-swap henüz ayakta değilse "hiçbir şey çalışmıyor" sanılmasın
+        (await _swap("GET", "/running")).raise_for_status()
+    except Exception:
+        print(f"Startup preset '{ad}' skipped: llama-swap is not reachable.")
+        return "skipped"
+    running = await _swap_running()
+    ogeler = [await _item_status(i, running) for i in ITEMS]
+    if (running or process_manager.get_all_processes() or any(o["durum"] not in ("kapali", "hata") for o in ogeler)
+            or (await _unit(NPU_UNIT))[0] not in ("", "inactive", "failed")):
+        print(f"Startup preset '{ad}' skipped: something is already running.")
+        return "skipped"
+    try:
+        await preset(ad)
+    except HTTPException as e:
+        print(f"Startup preset '{ad}' not applied: {e.detail}")
+        return "failed"
+    print(f"Startup preset applied: {ad}")
+    return ad
+
+
+@router.get("/{id_}/log")
+async def item_log(id_: str):
+    """Kartın son ~50 kayıt satırı (salt okunur). Birim adı istemciden değil, sunucu tanımlarından gelir."""
+    if id_ == "npu":
+        unit = NPU_UNIT
+    else:
+        _known(ITEMS, id_)
+        tur, unit = ITEMS[id_][2], ITEMS[id_][3]
+        if tur == "model":
+            try:
+                metin = (await _swap("GET", "/logs", timeout=5)).text
+            except httpx.HTTPError:
+                metin = ""
+            desen = re.compile(rf"(?<![\w-]){re.escape(id_)}(?![\w-])")
+            return {"satirlar": [l for l in metin.splitlines() if desen.search(l)][-50:]}
+    _, out = await _exec("journalctl", "--user", "-u", unit, "-n", "50", "--no-pager", "-o", "cat", timeout=5)
+    return {"satirlar": out.splitlines()[-50:]}
+
+
+DENE_SINIR = 20 * 1024 * 1024  # ses ve görsel üst sınırı
+DENE_METIN = 2000
+DENE_EK = 64 * 1024  # multipart sınırları ve alan başlıkları için pay
+
+
+@router.post("/{id_}/try")
+async def try_item(id_: str, request: Request):
+    """Deneme kutusu: ses -> yazı (stt), yazı -> ses (tts), görsel -> yazı (ocr).
+    Yalnızca servis zaten çalışıyorsa; hiçbir şeyi başlatmaz (kapalıysa 409)."""
+    if id_ not in DENE:
+        raise HTTPException(status_code=404, detail=L("This card has no test box.", "Bu kartta deneme kutusu yok."))
+    tur = DENE[id_]["kind"]
+    if tur == "ocr":  # llama-swap'a yalnızca hazır modelin adı gider (gitmezse modeli yüklerdi)
+        hazir = (await _swap_running()).get(id_) == "ready"
+    elif tur == "stt":
+        hazir = _listener_pid(STT_PORT) is not None
+    else:
+        hazir = (await _unit(ITEMS[id_][3]))[0] == "active"
+    if not hazir:
+        ad = L(*ITEMS[id_][0])
+        raise HTTPException(status_code=409, detail=L(f"{ad} is not running. Start it first.", f"{ad} çalışmıyor. Önce başlat."))
+    # Gövde ayrıştırılmadan önce boyut: Content-Length yoksa 411, büyükse 413
+    uzunluk = request.headers.get("content-length")
+    if uzunluk is None:
+        raise HTTPException(status_code=411, detail=L("Content-Length is required.", "Content-Length gerekli."))
+    if not (uzunluk.isascii() and uzunluk.isdigit()):
+        raise HTTPException(status_code=400, detail=L("Invalid Content-Length.", "Geçersiz Content-Length."))
+    if int(uzunluk) > DENE_SINIR + DENE_EK:
+        raise HTTPException(status_code=413, detail=L("File is larger than 20 MB.", "Dosya 20 MB'tan büyük."))
+    async with request.form() as form:
+        file, text = form.get("file"), form.get("text")
+        if not isinstance(file, UploadFile):
+            file = None
+        if tur == "tts":
+            if not isinstance(text, str) or not text.strip() or len(text) > DENE_METIN:
+                raise HTTPException(status_code=400, detail=L(f"Enter 1-{DENE_METIN} characters of text.", f"1-{DENE_METIN} karakter yazı gir."))
+        else:
+            veri = await file.read(DENE_SINIR + 1) if file else b""
+            if len(veri) > DENE_SINIR:
+                raise HTTPException(status_code=413, detail=L("File is larger than 20 MB.", "Dosya 20 MB'tan büyük."))
+            tip = (file.content_type or "") if file else ""
+            dosya_adi = (file.filename or "audio.wav") if file else "audio.wav"
+            if not veri or (tur == "ocr" and not tip.startswith("image/")):
+                raise HTTPException(status_code=400, detail=L("Choose an image file." if tur == "ocr" else "Choose an audio file.",
+                                                              "Bir görsel dosyası seç." if tur == "ocr" else "Bir ses dosyası seç."))
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300.0 if tur == "ocr" else 120.0, connect=5.0)) as c:
+            if tur == "stt":
+                r = await c.post(f"http://127.0.0.1:{STT_PORT}/inference", data={"response_format": "json"},
+                                 files={"file": (dosya_adi, veri, tip or "audio/wav")})
+            elif tur == "tts":
+                r = await c.post(DENE[id_]["url"], json={"input": text.strip(), "lang": L("en", "tr")})
+            else:
+                r = await c.post(SWAP + "/v1/chat/completions", json={
+                    "model": id_, "temperature": 0, "max_tokens": 4096,
+                    "messages": [{"role": "user", "content": [
+                        {"type": "image_url", "image_url": {"url": f"data:{tip};base64,{base64.b64encode(veri).decode()}"}},
+                        {"type": "text", "text": "OCR:"}]}]})
+        if r.status_code >= 400:
+            raise HTTPException(status_code=502, detail=L("Service error: ", "Servis hatası: ") + r.text[:300])
+        if tur == "tts":
+            return Response(r.content, media_type=r.headers.get("content-type", "audio/wav"))
+        return {"text": (r.json()["text"] if tur == "stt" else r.json()["choices"][0]["message"]["content"]).strip()}
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail=L("No response in time.", "Zamanında yanıt gelmedi."))
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+        raise HTTPException(status_code=502, detail=L(f"Could not reach the service ({type(e).__name__}).",
+                                                      f"Servise ulaşılamadı ({type(e).__name__})."))
+
+
 @router.post("/npu/start")
 async def npu_start():
     async with _npu_lock:
@@ -674,6 +850,8 @@ async def npu_start():
                             "--host", "127.0.0.1", "--port", str(NPU_PORT))
         if rc != 0:
             raise HTTPException(status_code=502, detail=L("Service could not be started: NPU model", "Servis başlatılamadı: NPU modeli"))
+        global _npu_beklenen
+        _npu_beklenen = True
         return {"durum": "tamam"}
 
 
@@ -702,7 +880,7 @@ async def npu_set_model(govde: dict = Body(...)):
 async def start(id_: str):
     _known(ITEMS, id_)
     if ITEMS[id_][2] in ("model", "stt"):
-        if (await _item_status(id_, await _swap_running()))["durum"] != "kapali":
+        if (await _item_status(id_, await _swap_running()))["durum"] not in ("kapali", "hata"):
             return {"durum": "tamam"}
         await _bellek_kontrol([id_], [SWAP_PARTNER[id_]] if id_ in SWAP_PARTNER else [])
     await _start(id_)

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Play, Square, Loader2, AlertTriangle } from 'lucide-react';
 import { farmApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import ConnectButton from '@/components/ConnectButton';
 
 const RENKLER = ['bg-secondary', 'bg-slate-500', 'bg-sky-500', 'bg-emerald-500', 'bg-amber-500', 'bg-violet-500', 'bg-rose-500', 'bg-teal-500'];
 
@@ -11,6 +12,140 @@ const DURUM = {
   yukleniyor: { etiket: 'farm.state.yukleniyor', sinif: 'bg-amber-500/15 text-amber-400' },
   hata: { etiket: 'farm.state.hata', sinif: 'bg-destructive/15 text-destructive' },
 };
+
+// Kartın son kayıt satırları (hata nedenini görmek için)
+function LogLink({ id }) {
+  const { t } = useT();
+  const [lines, setLines] = useState(null);
+  const toggle = async () => {
+    if (lines) return setLines(null);
+    try {
+      setLines((await farmApi.log(id)).data.satirlar);
+    } catch {
+      setLines([t('farm.logErr')]);
+    }
+  };
+  return (
+    <div>
+      <button onClick={toggle} className="text-xs underline text-muted-foreground hover:text-foreground">
+        {lines ? t('farm.hideLog') : t('farm.showLog')}
+      </button>
+      {lines && (
+        <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-secondary p-2 text-[11px] whitespace-pre-wrap">
+          {lines.join('\n') || t('farm.logEmpty')}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+// Tarayıcının çözebildiği her sesi 16 kHz tek kanal WAV'a çevirir (whisper-server WAV bekler)
+async function toWav(file) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  let decoded;
+  try {
+    decoded = await ctx.decodeAudioData(await file.arrayBuffer());
+  } finally {
+    ctx.close();
+  }
+  const rate = 16000;
+  const off = new OfflineAudioContext(1, Math.ceil(decoded.duration * rate), rate);
+  const src = off.createBufferSource();
+  src.buffer = decoded;
+  src.connect(off.destination);
+  src.start();
+  const pcm = (await off.startRendering()).getChannelData(0);
+  const v = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data');
+  v.setUint32(40, pcm.length * 2, true);
+  pcm.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 0x7fff, true));
+  return new File([v], 'audio.wav', { type: 'audio/wav' });
+}
+
+// Deneme kutusu: stt = ses dosyası -> yazı, tts = yazı -> ses, ocr = görsel -> yazı
+function TryBox({ id, kind }) {
+  const { t } = useT();
+  const [text, setText] = useState('');
+  const [out, setOut] = useState('');
+  const [audio, setAudio] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+
+  const go = async (fn) => {
+    setBusy(true);
+    setErr(null);
+    setOut('');
+    try {
+      await fn();
+    } catch (e) {
+      let d = e.response?.data;
+      if (d instanceof Blob) {
+        try {
+          d = JSON.parse(await d.text());
+        } catch {
+          d = null;
+        }
+      }
+      setErr(d?.detail || t('farm.errOp'));
+    }
+    setBusy(false);
+  };
+
+  const onFile = (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    go(async () => {
+      const file = kind === 'stt' ? await toWav(f).catch(() => f) : f;
+      setOut((await farmApi.tryFile(id, file)).data.text || '—');
+    });
+  };
+
+  const speak = () =>
+    go(async () => {
+      const r = await farmApi.tryText(id, text);
+      if (audio) URL.revokeObjectURL(audio);
+      setAudio(URL.createObjectURL(r.data));
+    });
+
+  return (
+    <div className="space-y-2 border-t border-border pt-3">
+      <div className="flex items-center gap-2 text-xs font-medium">
+        {t('farm.try.title')}
+        {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+      </div>
+      {kind === 'tts' ? (
+        <div className="flex gap-2">
+          <input
+            value={text}
+            maxLength={2000}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={t('farm.try.textPh')}
+            className="flex-1 px-2 py-1.5 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+          <button
+            disabled={busy || !text.trim()}
+            onClick={speak}
+            className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
+          >
+            {t('farm.try.speak')}
+          </button>
+        </div>
+      ) : (
+        <label className={`inline-block cursor-pointer rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary ${busy ? 'opacity-50 pointer-events-none' : ''}`}>
+          <input type="file" accept={kind === 'ocr' ? 'image/*' : 'audio/*'} className="hidden" onChange={onFile} />
+          {kind === 'ocr' ? t('farm.try.pickImage') : t('farm.try.pickAudio')}
+        </label>
+      )}
+      {err && <div className="text-xs text-destructive">{err}</div>}
+      {out && <pre className="max-h-48 overflow-auto rounded-md bg-secondary p-2 text-xs whitespace-pre-wrap">{out}</pre>}
+      {audio && <audio controls autoPlay src={audio} className="w-full" />}
+    </div>
+  );
+}
 
 export default function Farm() {
   const { t, lang } = useT();
@@ -117,7 +252,7 @@ export default function Farm() {
       <div className="grid gap-3 md:grid-cols-2">
         {data?.ogeler.map((o) => {
           const d = DURUM[o.durum] || DURUM.kapali;
-          const acik = o.durum !== 'kapali';
+          const acik = o.durum === 'acik' || o.durum === 'yukleniyor';
           return (
             <div key={o.id} className="rounded-xl border border-border bg-card p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
@@ -125,6 +260,7 @@ export default function Farm() {
                   <div className="font-semibold">{o.ad}</div>
                   <div className="text-xs text-muted-foreground">{o.aciklama}</div>
                   {o.runner_acik && <div className="text-xs text-amber-400">{t('farm.openInRunner')}{o.runner_port ? ` (${t('farm.port', { port: o.runner_port })})` : ''}</div>}
+                  {o.hata && <div className="text-xs text-destructive">{o.hata}</div>}
                 </div>
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>
                   {t(d.etiket)}
@@ -151,21 +287,28 @@ export default function Farm() {
                 <span className="text-xs text-muted-foreground font-mono">
                   {o.bellek_gb != null ? `${o.bellek_gb} GB` : ''}
                 </span>
-                <button
-                  disabled={busy !== null}
-                  onClick={() => run(o.id, () => (acik ? farmApi.stop(o.id) : farmApi.start(o.id)))}
-                  className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
-                >
-                  {busy === o.id ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : acik ? (
-                    <Square className="h-4 w-4" />
-                  ) : (
-                    <Play className="h-4 w-4" />
+                <div className="flex items-center gap-2">
+                  {o.tur === 'model' && o.durum === 'acik' && (
+                    <ConnectButton source={o.runner_id ? 'runner' : 'farm'} model={o.runner_id || o.id} />
                   )}
-                  {acik ? t('common.stop') : t('common.start')}
-                </button>
+                  <button
+                    disabled={busy !== null}
+                    onClick={() => run(o.id, () => (acik ? farmApi.stop(o.id) : farmApi.start(o.id)))}
+                    className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
+                  >
+                    {busy === o.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : acik ? (
+                      <Square className="h-4 w-4" />
+                    ) : (
+                      <Play className="h-4 w-4" />
+                    )}
+                    {acik ? t('common.stop') : t('common.start')}
+                  </button>
+                </div>
               </div>
+              {o.durum === 'hata' && <LogLink id={o.id} />}
+              {o.dene && <TryBox id={o.id} kind={o.dene} />}
             </div>
           );
         })}
@@ -181,6 +324,7 @@ export default function Farm() {
                   <div className="font-semibold">{n.ad}</div>
                   <div className="text-xs text-muted-foreground">{n.aciklama}</div>
                   {yok && <div className="text-xs text-amber-400">{n.neden || t('farm.npu.noModel')}</div>}
+                  {n.hata && <div className="text-xs text-destructive">{n.hata}</div>}
                 </div>
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>{t(d.etiket)}</span>
               </div>
@@ -198,15 +342,19 @@ export default function Farm() {
               {acik && <div className="text-xs text-muted-foreground font-mono">{t('farm.npu.address', { url: n.adres })}</div>}
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground font-mono">{n.bellek_gb != null ? `${n.bellek_gb} GB` : ''}</span>
-                <button
-                  disabled={busy !== null || (yok && !acik)}
-                  onClick={() => run(n.id, () => (acik ? farmApi.stop(n.id) : farmApi.start(n.id)))}
-                  className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
-                >
-                  {busy === n.id ? <Loader2 className="h-4 w-4 animate-spin" /> : acik ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                  {acik ? t('common.stop') : t('common.start')}
-                </button>
+                <div className="flex items-center gap-2">
+                  {n.durum === 'acik' && n.model && <ConnectButton source="npu" model={n.model} />}
+                  <button
+                    disabled={busy !== null || (yok && !acik)}
+                    onClick={() => run(n.id, () => (acik ? farmApi.stop(n.id) : farmApi.start(n.id)))}
+                    className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
+                  >
+                    {busy === n.id ? <Loader2 className="h-4 w-4 animate-spin" /> : acik ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                    {acik ? t('common.stop') : t('common.start')}
+                  </button>
+                </div>
               </div>
+              {n.durum === 'hata' && <LogLink id="npu" />}
             </div>
           );
         })()}

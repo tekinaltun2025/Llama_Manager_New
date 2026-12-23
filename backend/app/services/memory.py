@@ -6,8 +6,8 @@ import re
 from fastapi import HTTPException
 
 from app.i18n import L
+from app.services import user_settings
 
-PAY_GB = 8  # sisteme bırakılan boş bellek payı
 BAGLAM_PAYI = 1.2  # dosya boyutuna eklenen bağlam (KV önbelleği) payı
 
 
@@ -32,8 +32,8 @@ def gerekli_gb(paths: list) -> float:
 
 
 def kontrol(gerekli: float, bos: float):
-    """Sığmıyorsa 409 (gereken ve boş GB ile)."""
-    if gerekli > bos - PAY_GB:
+    """Sığmıyorsa 409 (gereken ve boş GB ile). Pay: Ayarlar'daki bellek güvenlik payı."""
+    if gerekli > bos - user_settings.load()["memory_margin_gb"]:
         raise HTTPException(status_code=409, detail=(
             L(f"Not enough memory: need ~{gerekli:.1f} GB, free {bos:.1f} GB. Stop another model first.",
               f"Yeterli bellek yok: gereken ~{gerekli:.1f} GB, boş {bos:.1f} GB. Önce başka bir modeli durdur.")))

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from app.api import farm
 from app.config import settings
 from app.models.schemas import LlamaServerParams, ModelStatus
+from app.services import idle, user_settings
 from app.services.process_manager import process_manager
 from app.i18n import L
 
@@ -60,7 +61,8 @@ async def _ensure_running(model_name: str, req: CompareRequest):
     else:
         if not req.auto_load:
             raise HTTPException(status_code=404, detail=L(f"{model_name} is not loaded (auto_load=false)", f"{model_name} yüklü değil (auto_load=false)"))
-        params = LlamaServerParams(**req.params) if req.params else LlamaServerParams()
+        s = user_settings.load()
+        params = LlamaServerParams(**{"n_ctx": s["runner_default_ctx"], "n_gpu_layers": s["runner_default_gpu_layers"], **req.params})
         try:
             proc = await process_manager.load_model(model_name, params)
         except FileNotFoundError:
@@ -82,6 +84,7 @@ async def _ensure_running(model_name: str, req: CompareRequest):
 async def _generate(source: str, model: str, proc, prompt: str, n_predict: int, temperature: float, think: bool = False) -> Dict[str, Any]:
     if source == "runner":
         url = f"http://{settings.LLAMA_SERVER_HOST}:{proc.port}/v1/chat/completions"
+        idle.touch(proc.model_name)
     else:
         url = await farm.chat_url(source, model)  # istek anında hazır değilse 409
     payload = {
