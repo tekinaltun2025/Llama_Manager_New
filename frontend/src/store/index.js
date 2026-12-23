@@ -3,7 +3,6 @@ import { create } from 'zustand';
 export const useModelStore = create((set) => ({
   availableModels: [], // ModelFile listesi
   activeProcesses: [], // ActiveModelProcess listesi
-  loading: false,
   error: null,
   hardware: {
     cpu_percent: 0,
@@ -20,7 +19,6 @@ export const useModelStore = create((set) => ({
 
   setAvailableModels: (models) => set({ availableModels: models }),
   setActiveProcesses: (processes) => set({ activeProcesses: processes }),
-  setLoading: (loading) => set({ loading }),
   setError: (error) => set({ error }),
   setHardware: (hw) => set({ hardware: hw }),
 }));

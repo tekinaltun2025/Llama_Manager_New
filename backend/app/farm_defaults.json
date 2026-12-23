@@ -1,0 +1,60 @@
+{
+  "swap_url": "http://127.0.0.1:8080",
+  "farm_config": "~/Documents/Model_Farm/config.yaml",
+  "stt": {
+    "port": 18089,
+    "env": "~/Documents/Model_Farm/stt.env",
+    "default": "~/Documents/Diji_V3/models/whisper-gpu/buzzasr-tr-large-v3.ggml.bin",
+    "dirs": ["~/Documents/Diji_V3/models/whisper-gpu", "~/.lmstudio/models/Set-1"],
+    "process": "whisper-server"
+  },
+  "npu": {
+    "unit": "model-farm-npu.service",
+    "port": 52625,
+    "state_file": "~/Documents/Model_Farm/npu.json",
+    "device": "/dev/accel/accel0",
+    "flm": "/var/cache/lemonade/bin/flm/npu/flm"
+  },
+  "items": [
+    {"id": "qwen4", "type": "model",
+     "name": {"en": "Main model", "tr": "Ana model"},
+     "description": {"en": "Main AI for chat, code and image reading.", "tr": "Sohbet, kod ve görsel okuma için ana yapay zekâ."}},
+    {"id": "flash-next", "type": "model",
+     "name": {"en": "Deep model", "tr": "Derin model"},
+     "description": {"en": "Smarter but slower; for hard tasks.", "tr": "Daha akıllı ama yavaş; zor işler için."}},
+    {"id": "ocr", "type": "model", "chat": false,
+     "name": {"en": "Document reading (OCR)", "tr": "Belge okuma"},
+     "description": {"en": "Converts documents and tables to text.", "tr": "Belge ve tabloları metne çevirir."}},
+    {"id": "stt", "type": "stt", "unit": "farm-stt.service",
+     "name": {"en": "Speech recognition", "tr": "Ses tanıma"},
+     "description": {"en": "Turns speech into text.", "tr": "Konuşmayı yazıya çevirir."}},
+    {"id": "tts", "type": "unit", "unit": "ema-tts.service",
+     "name": {"en": "Natural voice", "tr": "Doğal ses"},
+     "description": {"en": "Reads text aloud in a natural voice.", "tr": "Yazıyı doğal sesle okur."}},
+    {"id": "tts-hizli", "type": "unit", "unit": "farm-tts.service",
+     "name": {"en": "Fast voice (Supertonic)", "tr": "Hızlı ses (Supertonic)"},
+     "description": {"en": "Reads text aloud very fast.", "tr": "Yazıyı çok hızlı okur."}},
+    {"id": "comfyui", "type": "unit", "unit": "comfyui.service",
+     "name": {"en": "Image and video", "tr": "Görsel ve video"},
+     "description": {"en": "Generates images, video and music.", "tr": "Resim, video ve müzik üretir."}}
+  ],
+  "swap_partners": {"qwen4": "flash-next", "flash-next": "qwen4"},
+  "presets": [
+    {"id": "gunluk",
+     "name": {"en": "Daily", "tr": "Günlük"},
+     "note": {"en": "Main model on; deep model, image and video off", "tr": "Ana model açılır; derin model, görsel ve video kapanır"},
+     "steps": [["stop", "comfyui"], ["start", "qwen4"]]},
+    {"id": "derin",
+     "name": {"en": "Deep dive", "tr": "Derin inceleme"},
+     "note": {"en": "Deep model on; main model, image and video off", "tr": "Derin model açılır; ana model, görsel ve video kapanır"},
+     "steps": [["stop", "comfyui"], ["start", "flash-next"]]},
+    {"id": "medya",
+     "name": {"en": "Media mode", "tr": "Medya modu"},
+     "note": {"en": "Image and video on; both chat models off", "tr": "Görsel ve video açılır; iki sohbet modeli kapanır"},
+     "steps": [["stop", "qwen4"], ["stop", "flash-next"], ["start", "comfyui"]]},
+    {"id": "kapat", "all_off": true,
+     "name": {"en": "Turn all off", "tr": "Hepsini kapat"},
+     "note": {"en": "All Farm models, image/video and fast voice off; speech recognition, natural voice and Runner Control models stay on", "tr": "Tüm Çiftlik modelleri, görsel/video ve hızlı ses kapanır; ses tanıma, doğal ses ve Runner Control modelleri açık kalır"},
+     "steps": [["stop", "qwen4"], ["stop", "flash-next"], ["stop", "ocr"], ["stop", "comfyui"], ["stop", "tts-hizli"]]}
+  ]
+}

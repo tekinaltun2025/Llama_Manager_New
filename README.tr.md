@@ -28,12 +28,11 @@ ne yapıyor? **llama manager** tam olarak bu katmandır — tek sayfada bütün 
 
 | Bölüm | Ne sunar |
 |---|---|
-| **Runner Control** | Herhangi bir `.gguf` dosyasını tüm bayraklarla başlat/durdur/yeniden başlat (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), başlatmadan önce komut önizlemesi, kayıtlı başlatma presetleri |
+| **Runner Control** | Herhangi bir `.gguf` dosyasını tüm bayraklarla başlat/durdur/yeniden başlat (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), başlatmadan önce komut önizlemesi, kayıtlı başlatma presetleri (uygula/kaydet/sil), her başlatmadan önce boş bellek denetimi. systemd varsa modeller ayrı `llama-runner-<port>` kullanıcı biriminde çalışır, panel yeniden başlasa da kapanmaz |
 | **GGUF Hub** | Yerel modelleri meta verileriyle listeler, Hugging Face'te arar, tek/parçalı GGUF indirir (ilerleme, duraklat, iptal) |
 | **GGUF Denetçisi** | Dosyanın ikili başlığını doğrudan okur: mimari, katman sayısı, bağlam, embedding, rope, tokenizer, Jinja sohbet şablonu |
-| **Playground** | Yüklü herhangi bir modelle akışlı sohbet (SSE), `reasoning_content` için açılır panel, istek başına örnekleme, düşünme aç/kapa |
+| **Playground** | Yüklü herhangi bir modelle (hazır Çiftlik/NPU modelleri dahil) akışlı sohbet (SSE), `reasoning_content` için açılır panel, istek başına örnekleme, düşünme aç/kapa |
 | **Arena** | Aynı istemi iki modele paralel gönderir — token/s, istem token/s, süre, yanıt benzerliği, hız farkı ve kazanan |
-| **Parameter Studio** | Sunucuda saklanan başlatma bayrağı presetleri, tek tıkla uygulama |
 | **Quantize & Bench** | `llama-quantize` ve `llama-bench` işleri arka planda, canlı çıktı, iptal, aygıt listesi |
 | **Telemetri** | WebSocket üzerinden CPU, RAM, GPU kullanımı/sıcaklığı ve VRAM (APU'da UMA/GTT) |
 | **Canlı terminal** | `llama-server` çıktısı süreç bazında çekmecede akar |

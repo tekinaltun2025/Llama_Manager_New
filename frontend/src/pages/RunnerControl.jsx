@@ -105,7 +105,7 @@ export default function RunnerControl() {
     n_draft: 0,
     lora_adapter: '',
     mmproj: '',
-    jinja: '',
+    jinja: true,
   });
 
   useEffect(() => {
@@ -163,22 +163,25 @@ export default function RunnerControl() {
     }
   };
 
-  const handleLoadModel = async () => {
+  const handleLoadModel = async (force = false) => {
     if (!selectedModel) return;
     try {
-      const res = await runnerApi.loadModel(selectedModel.name, { params });
+      const res = await runnerApi.loadModel(selectedModel.name, params, force);
       setActiveProcesses([...activeProcesses, res.data]);
       setSelectedModel(null);
     } catch (e) {
-      alert(t('rc.loadFailed', { msg: e.response?.data?.detail || e.message }));
+      const msg = e.response?.data?.detail || e.message;
+      // 409: bellek yetmiyor; kullanıcı onaylarsa denetimi atlayarak yeniden dene
+      if (e.response?.status === 409 && !force && window.confirm(t('rc.memConfirm', { msg }))) return handleLoadModel(true);
+      alert(t('rc.loadFailed', { msg }));
     }
   };
 
-  const handleUnload = async (modelPath) => {
-    const fileName = modelPath.split('/').pop();
+  const handleUnload = async (name) => {
+    // kaydın kendi adı: aynı modelin ikinci kopyası "m.gguf :9002" gibi listelenir
     try {
-      await runnerApi.unloadModel(fileName);
-      setActiveProcesses(activeProcesses.filter((p) => p.model_path !== modelPath));
+      await runnerApi.unloadModel(name);
+      setActiveProcesses(activeProcesses.filter((p) => p.model_name !== name));
     } catch (e) {
       alert(t('rc.unloadFailed', { msg: e.response?.data?.detail || e.message }));
     }
@@ -188,9 +191,9 @@ export default function RunnerControl() {
     if (!newPresetName.trim()) return;
     setSavingPreset(true);
     try {
-      const res = await runnerApi.savePreset(newPresetName.trim(), { params });
-      setPresets([...presets, res.data]);
+      await runnerApi.savePreset(newPresetName.trim(), { params });
       setNewPresetName('');
+      loadPresets(); // aynı adla kayıt eskisinin üzerine yazar: listeyi sunucudan al
     } catch (e) {
       alert(t('rc.savePresetFailed', { msg: e.response?.data?.detail || e.message }));
     } finally {
@@ -198,13 +201,9 @@ export default function RunnerControl() {
     }
   };
 
-  const handleLoadPreset = async (presetName) => {
-    try {
-      const res = await runnerApi.loadFromPreset(presetName, selectedModel?.name || '');
-      setActiveProcesses([...activeProcesses, res.data]);
-    } catch (e) {
-      alert(t('rc.presetLoadFailed', { msg: e.response?.data?.detail || e.message }));
-    }
+  // Ön ayarı forma uygula; başlatma "Başlat" düğmesiyle yapılır
+  const handleApplyPreset = (preset) => {
+    setParams((prev) => ({ ...prev, ...preset.params }));
   };
 
   const handleDeletePreset = async (name) => {
@@ -249,7 +248,7 @@ export default function RunnerControl() {
             {activeProcesses.map((proc) => (
               <div key={proc.pid} className="border p-4 rounded-lg bg-card flex justify-between items-center">
                 <div>
-                  <h3 className="font-bold truncate">{proc.model_path.split('/').pop()}</h3>
+                  <h3 className="font-bold truncate">{proc.model_name}</h3>
                   <p className="text-sm text-muted-foreground">
                     PID: {proc.pid} | Port: {proc.port} |{' '}
                     <span className={`font-semibold ${proc.status === 'running' ? 'text-green-400' : proc.status === 'loading' ? 'text-yellow-400' : 'text-red-400'}`}>
@@ -262,7 +261,7 @@ export default function RunnerControl() {
                 </div>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => handleUnload(proc.model_path)}
+                    onClick={() => handleUnload(proc.model_name)}
                     className="px-3 py-1.5 border border-destructive text-destructive rounded-md text-sm hover:bg-destructive/10"
                   >
                     <Square className="h-3 w-3 mr-1" /> {t('common.stop')}
@@ -334,8 +333,11 @@ export default function RunnerControl() {
               ) : (
                 presets.map((p) => (
                   <div key={p.name} className="flex items-center justify-between p-2 bg-secondary rounded text-sm">
-                    <span onClick={() => handleLoadPreset(p.name)} className="cursor-pointer truncate">
+                    <span onClick={() => handleApplyPreset(p)} title={t('rc.applyPreset')} className="cursor-pointer truncate">
                       {p.name}
+                      <span className="block text-xs text-muted-foreground">
+                        {p.params?.n_ctx} ctx • {p.params?.n_gpu_layers} GPU • temp {p.params?.temperature}
+                      </span>
                     </span>
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDeletePreset(p.name); }}
@@ -566,7 +568,7 @@ export default function RunnerControl() {
               <p className="text-muted-foreground text-center py-6">{t('rc.pickAbove')}</p>
             ) : (
               <button
-                onClick={handleLoadModel}
+                onClick={() => handleLoadModel()}
                 disabled={isModelLoaded(selectedModel.name)}
                 className="w-full px-6 py-3 border rounded-md text-lg font-medium bg-primary text-primary-foreground disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -610,7 +612,7 @@ export default function RunnerControl() {
                 {t('common.close')}
               </button>
               <button
-                onClick={handleLoadModel}
+                onClick={() => handleLoadModel()}
                 disabled={isModelLoaded(selectedModel?.name || '')}
                 className="ml-2 px-4 py-2 border rounded-md text-sm bg-primary text-primary-foreground disabled:opacity-50"
               >

@@ -5,7 +5,8 @@
 #   ./start.sh --dev      # backend + Vite dev sunucusu (5173, HMR)
 #   ./start.sh --build    # yalnızca frontend derle
 #
-# Ctrl+C backend'i kapatır; yönetilen llama-server süreçleri de sonlanır.
+# Ctrl+C backend'i kapatır. systemd varsa Runner Control modelleri ayrı birimde
+# (llama-runner-<port>) çalışır ve açık kalır; yoksa onlar da sonlanır.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

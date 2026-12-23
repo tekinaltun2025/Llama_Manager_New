@@ -21,8 +21,10 @@ router = APIRouter(prefix="/api/runner", tags=["runner"])
 async def load_model(request: LoadModelRequest):
     """Bir modeli llama-server ile başlatır."""
     try:
-        process_info = await process_manager.load_model(request.model_name, request.params)
+        process_info = await process_manager.load_model(request.model_name, request.params, force=request.force)
         return process_info
+    except HTTPException:
+        raise  # 409: bellek yetmiyor
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
@@ -34,11 +36,13 @@ async def preview_command(req: CommandPreviewRequest):
     """llama-server komut satırını gerçekten çalıştırmadan önizler."""
     try:
         return process_manager.preview_command(req.model_name, req.params)
+    except HTTPException:
+        raise  # 400: geçersiz model adı
     except Exception as e:
         raise HTTPException(status_code=500, detail=L(f"Preview failed: {str(e)}", f"Önizleme başarısız: {str(e)}"))
 
 
-@router.post("/unload/{model_name}")
+@router.post("/unload/{model_name:path}")
 async def unload_model(model_name: str):
     """Çalışan model sürecini sonlandırır (SIGTERM / SIGKILL)."""
     success = await process_manager.unload_model(model_name)
@@ -47,11 +51,13 @@ async def unload_model(model_name: str):
     return {"status": "unloaded", "model": model_name}
 
 
-@router.post("/restart/{model_name}", response_model=ActiveModelProcess)
+@router.post("/restart/{model_name:path}", response_model=ActiveModelProcess)
 async def restart_model(model_name: str):
     """Model sürecini durdurup yeniden başlatır."""
     try:
         return await process_manager.restart_model(model_name)
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except FileNotFoundError as e:
@@ -66,7 +72,7 @@ async def list_active_models():
     return process_manager.get_all_processes()
 
 
-@router.get("/logs/{model_name}")
+@router.get("/logs/{model_name:path}")
 async def get_model_logs(model_name: str, lines: int = 100):
     """Model sürecinin son N satır logunu döndürür."""
     logs = await process_manager.get_logs(model_name, lines)
@@ -110,6 +116,8 @@ async def load_from_preset(preset_name: str, model_name: str):
         raise HTTPException(status_code=404, detail=L("Preset not found", "Ön ayar bulunamadı"))
     try:
         return await process_manager.load_model(model_name, preset.params)
+    except HTTPException:
+        raise
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:

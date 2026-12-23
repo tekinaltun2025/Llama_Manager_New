@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.8** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.9** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Runner Control |
 |---|---|
@@ -40,12 +40,11 @@ page for the whole box, no Ollama, no re-packaging of inference.
 |---|---|
 | **Languages** | English (default) and Turkish; `EN \| TR` switch in the top bar, remembered per browser. The API follows the `X-Lang` header |
 | **Farm** | One page for a whole local "model farm": start/stop cards for llama-swap models, speech (STT/TTS) and ComfyUI services, a per-card model picker, a stacked memory bar showing what holds the RAM, a free-memory check before every start, and one-click layouts (daily, deep review, media, stop all). Models started in Runner Control show up on their card and can be stopped from there |
-| **Runner Control** | Start/stop/restart any `.gguf` with full flag control (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), command preview before launch, saved launch presets |
+| **Runner Control** | Start/stop/restart any `.gguf` with full flag control (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), command preview before launch, saved launch presets (apply/save/delete), a free-memory check before every start. With systemd, models run as separate `llama-runner-<port>` user units and survive a panel restart |
 | **GGUF Hub** | Browse local models with metadata, see the most-downloaded GGUF repos on Hugging Face or search by name (with direct links), download single or sharded GGUF with progress/pause/cancel |
 | **GGUF Inspector** | Reads the binary header directly: architecture, layer count, context length, embeddings, rope, tokenizer, Jinja chat template |
-| **Playground** | Streaming chat (SSE) against any loaded model, reasoning (`reasoning_content`) in a collapsible panel, per-request sampling, thinking on/off |
+| **Playground** | Streaming chat (SSE) against any loaded model, including ready Farm/NPU models, reasoning (`reasoning_content`) in a collapsible panel, per-request sampling, thinking on/off |
 | **Arena** | Same prompt to two models in parallel — tokens/s, prompt tokens/s, elapsed time, answer similarity, speedup winner |
-| **Parameter Studio** | Launch-flag presets saved server-side and applied with one click |
 | **Quantize & Bench** | `llama-quantize` jobs and `llama-bench` runs as background jobs with live output, cancel, device list |
 | **Telemetry** | CPU, RAM, GPU util/temperature and VRAM (or UMA/GTT on APUs) over WebSocket |
 | **Live terminal** | `llama-server` stdout/stderr streamed into a drawer, per process |
@@ -171,8 +170,8 @@ The Farm page is optional and drives things that live outside this repo:
   `~/Documents/Model_Farm/config.yaml` (model cards are the entries of that file).
 - **systemd user services** for speech and media (`farm-stt`, `farm-tts`, ComfyUI…).
 
-Paths and service names are constants at the top of `backend/app/api/farm.py`; adjust them to your
-machine. Without llama-swap the rest of the app works as before and the Farm cards stay "off".
+Card definitions (paths, service names, ports, layouts) ship as `backend/app/farm_defaults.json`; to
+adjust them for your machine, point the `FARM_DEFINITIONS_FILE` setting at your own copy. Without llama-swap the rest of the app works as before and the Farm cards stay "off".
 
 ## Versioning
 

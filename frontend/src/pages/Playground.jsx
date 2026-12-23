@@ -9,7 +9,7 @@ import {
   ThermometerSun,
   ChevronDown,
 } from 'lucide-react';
-import { useModelStore } from '@/store';
+import { chatApi } from '@/lib/api';
 import { useT, getLang } from '@/lib/i18n';
 
 function Bubble({ role, content, reasoning, stats }) {
@@ -54,8 +54,8 @@ function Bubble({ role, content, reasoning, stats }) {
 
 export default function Playground() {
   const { t } = useT();
-  const { activeProcesses } = useModelStore();
-  const [modelName, setModelName] = useState('');
+  const [targets, setTargets] = useState([]); // Runner + çiftlik + NPU: şu an sohbet edilebilenler
+  const [modelName, setModelName] = useState(''); // seçili hedefin id'si: "kaynak:model"
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
@@ -72,14 +72,24 @@ export default function Playground() {
   const abortRef = useRef(null);
   const scrollRef = useRef(null);
 
-  const running = activeProcesses.filter((p) => p.status === 'running');
-
   useEffect(() => {
-    if (!modelName && running.length) {
-      const p = running[0];
-      setModelName(p.model_name || p.model_path?.split('/').pop() || '');
+    const load = () => chatApi.targets().then((r) => setTargets(r.data)).catch(() => {});
+    load();
+    const id = setInterval(load, 5000);
+    return () => clearInterval(id);
+  }, []);
+
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    // ilk listede ilk modeli seç; sonra seçili model kaybolursa başka modele geçme, seçimi boşalt
+    if (!modelName && !autoPicked.current && targets.length) {
+      autoPicked.current = true;
+      setModelName(targets[0].id);
+    } else if (modelName && !targets.some((x) => x.id === modelName)) {
+      setModelName('');
+      setError(t('pg.targetGone'));
     }
-  }, [running.length]);
+  }, [targets]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -94,7 +104,8 @@ export default function Playground() {
 
   const send = async () => {
     const text = input.trim();
-    if (!text || !modelName || streaming) return;
+    const target = targets.find((x) => x.id === modelName);
+    if (!text || !target || streaming) return;
 
     setError(null);
     setInput('');
@@ -119,7 +130,8 @@ export default function Playground() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Lang': getLang() },
         body: JSON.stringify({
-          model_name: modelName,
+          model_name: target.model,
+          source: target.source,
           messages: msgs,
           stream: true,
           temperature: parseFloat(temperature),
@@ -131,7 +143,9 @@ export default function Playground() {
 
       if (!res.ok) {
         const detail = await res.text();
-        throw new Error(detail || `HTTP ${res.status}`);
+        let msg = detail;
+        try { msg = JSON.parse(detail).detail || detail; } catch { /* düz metin */ }
+        throw new Error(msg || `HTTP ${res.status}`);
       }
 
       const reader = res.body.getReader();
@@ -244,18 +258,15 @@ export default function Playground() {
           <div className="relative">
             <select
               value={modelName}
-              onChange={(e) => setModelName(e.target.value)}
+              onChange={(e) => { setModelName(e.target.value); setError(null); }}
               className="appearance-none rounded-lg border border-border bg-card pl-9 pr-8 py-2 text-sm font-mono min-w-[16rem]"
             >
               <option value="">{t('pg.selectRunning')}</option>
-              {running.map((p) => {
-                const name = p.model_name || p.model_path?.split('/').pop();
-                return (
-                  <option key={name} value={name}>
-                    {name} :{p.port}
-                  </option>
-                );
-              })}
+              {targets.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label} · {t('pg.src.' + x.source)}
+                </option>
+              ))}
             </select>
             <Cpu className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             <ChevronDown className="w-4 h-4 absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
@@ -353,7 +364,7 @@ export default function Playground() {
           <div className="h-full flex flex-col items-center justify-center text-center gap-2 text-muted-foreground">
             <MessageSquare className="w-10 h-10 opacity-30" />
             <p className="text-sm">
-              {running.length
+              {targets.length
                 ? t('pg.pickAndType')
                 : t('pg.startFirst')}
             </p>

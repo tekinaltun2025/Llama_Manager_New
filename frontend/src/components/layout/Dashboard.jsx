@@ -1,9 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Database,
   Cpu,
-  Sliders,
   FileText,
   MessageSquare,
   Layout,
@@ -24,11 +22,9 @@ import { useT } from '@/lib/i18n';
 
 const navigation = [
   { name: 'nav.ggufHub', href: '/hub', icon: Search },
-  { name: 'nav.modelHub', href: '/', icon: Database },
   { name: 'nav.inspector', href: '/inspector', icon: FileText },
   { name: 'nav.farm', href: '/farm', icon: Server },
   { name: 'nav.runner', href: '/runner', icon: Cpu },
-  { name: 'nav.studio', href: '/studio', icon: Sliders },
   { name: 'nav.playground', href: '/playground', icon: MessageSquare },
   { name: 'nav.arena', href: '/arena', icon: Layout },
   { name: 'nav.quantize', href: '/quantize', icon: Boxes },
@@ -193,7 +189,7 @@ function SidebarContent({ currentPath }) {
       </div>
       <nav className="flex-1 px-3 space-y-1">
         {navigation.map((item) => {
-          const isActive = currentPath === item.href;
+          const isActive = currentPath === item.href || (item.href === '/farm' && currentPath === '/');
           const Icon = item.icon;
           return (
             <Link

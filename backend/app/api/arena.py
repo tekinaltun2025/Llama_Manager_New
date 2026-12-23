@@ -3,12 +3,13 @@ import asyncio
 import difflib
 import re
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api import farm
 from app.config import settings
 from app.models.schemas import LlamaServerParams, ModelStatus
 from app.services.process_manager import process_manager
@@ -16,12 +17,15 @@ from app.i18n import L
 
 router = APIRouter(prefix="/api/arena", tags=["arena"])
 
-READY_TIMEOUT = 120  # saniye: model yüklemesi için üst sınır
+READY_TIMEOUT = 600  # saniye: model yüklemesi için üst sınır
 
 
 class CompareRequest(BaseModel):
     model_a: str
     model_b: str
+    # runner: Runner Control (gerekirse otomatik yüklenir); farm/npu: yalnızca hazırsa kullanılır
+    source_a: Literal["runner", "farm", "npu"] = "runner"
+    source_b: Literal["runner", "farm", "npu"] = "runner"
     prompt: str
     n_predict: int = 128
     temperature: float = 0.7
@@ -75,9 +79,13 @@ async def _ensure_running(model_name: str, req: CompareRequest):
     raise HTTPException(status_code=504, detail=L(f"{model_name} was not ready within {READY_TIMEOUT}s", f"{model_name} {READY_TIMEOUT}s içinde hazır olmadı"))
 
 
-async def _generate(proc, prompt: str, n_predict: int, temperature: float, think: bool = False) -> Dict[str, Any]:
-    url = f"http://{settings.LLAMA_SERVER_HOST}:{proc.port}/v1/chat/completions"
+async def _generate(source: str, model: str, proc, prompt: str, n_predict: int, temperature: float, think: bool = False) -> Dict[str, Any]:
+    if source == "runner":
+        url = f"http://{settings.LLAMA_SERVER_HOST}:{proc.port}/v1/chat/completions"
+    else:
+        url = await farm.chat_url(source, model)  # istek anında hazır değilse 409
     payload = {
+        "model": model,
         "messages": [{"role": "user", "content": prompt}],
         "max_tokens": n_predict,
         "temperature": temperature,
@@ -85,11 +93,17 @@ async def _generate(proc, prompt: str, n_predict: int, temperature: float, think
         "chat_template_kwargs": {"enable_thinking": think},
     }
     t0 = time.perf_counter()
-    async with httpx.AsyncClient(timeout=600.0) as client:
-        resp = await client.post(url, json=payload)
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=5.0)) as client:
+            resp = await client.post(url, json=payload)
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail=L(f"{model}: no response in time", f"{model}: zamanında yanıt vermedi"))
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=502, detail=L(f"{model}: could not connect ({type(e).__name__})",
+                                                      f"{model}: bağlanılamadı ({type(e).__name__})"))
     elapsed = time.perf_counter() - t0
     if resp.status_code != 200:
-        raise HTTPException(status_code=502, detail=f"{proc.model_name}: HTTP {resp.status_code} {resp.text[:200]}")
+        raise HTTPException(status_code=502, detail=f"{model}: HTTP {resp.status_code} {resp.text[:200]}")
 
     data = resp.json()
     choice = (data.get("choices") or [{}])[0]
@@ -110,8 +124,9 @@ async def _generate(proc, prompt: str, n_predict: int, temperature: float, think
     prompt_tps = timings.get("prompt_per_second")
     prompt_tps = round(prompt_tps, 2) if prompt_tps else None
     return {
-        "model": proc.model_name,
-        "port": proc.port,
+        "model": model,
+        "source": source,
+        "port": proc.port if proc else None,
         "output": text,
         "is_reasoning": bool(reasoning and text == reasoning),
         "tokens": completion_tokens,
@@ -125,16 +140,21 @@ async def _generate(proc, prompt: str, n_predict: int, temperature: float, think
 
 @router.post("/compare")
 async def compare_models(req: CompareRequest) -> Dict[str, Any]:
-    if req.model_a == req.model_b:
+    if (req.source_a, req.model_a) == (req.source_b, req.model_b):
         raise HTTPException(status_code=400, detail=L("Comparing a model with itself is pointless", "Aynı modeli kendisiyle karşılaştırmak anlamsız"))
 
-    proc_a = await _ensure_running(req.model_a, req)
-    proc_b = await _ensure_running(req.model_b, req)
+    # Çiftlik/NPU tarafları Runner otomatik yüklemesinden ÖNCE denetlenir (boşuna model yüklenmesin)
+    for source, model in ((req.source_a, req.model_a), (req.source_b, req.model_b)):
+        if source != "runner":
+            await farm.chat_url(source, model)
+
+    proc_a = await _ensure_running(req.model_a, req) if req.source_a == "runner" else None
+    proc_b = await _ensure_running(req.model_b, req) if req.source_b == "runner" else None
 
     # İki modeli paralel çalıştır; ikisi de aynı prompt'u alır.
     result_a, result_b = await asyncio.gather(
-        _generate(proc_a, req.prompt, req.n_predict, req.temperature, req.think),
-        _generate(proc_b, req.prompt, req.n_predict, req.temperature, req.think),
+        _generate(req.source_a, req.model_a, proc_a, req.prompt, req.n_predict, req.temperature, req.think),
+        _generate(req.source_b, req.model_b, proc_b, req.prompt, req.n_predict, req.temperature, req.think),
     )
 
     sim = _similarity(result_a["output"], result_b["output"])

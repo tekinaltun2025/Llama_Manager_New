@@ -1,9 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Dashboard from './components/layout/Dashboard';
-import ModelHub from './pages/ModelHub';
 import RunnerControl from './pages/RunnerControl';
-import ParameterStudio from './pages/ParameterStudio';
 import Playground from './pages/Playground';
 import Arena from './pages/Arena';
 import Settings from './pages/Settings';
@@ -58,10 +56,10 @@ function App() {
     <BrowserRouter>
       <Dashboard authRequired={auth.required} onLogout={logout}>
         <Routes>
-          <Route path="/" element={<ModelHub />} />
+          <Route path="/" element={<Farm />} />
           <Route path="/farm" element={<Farm />} />
           <Route path="/runner" element={<RunnerControl />} />
-          <Route path="/studio" element={<ParameterStudio />} />
+          <Route path="/studio" element={<Navigate to="/runner" replace />} />
           <Route path="/playground" element={<Playground />} />
           <Route path="/arena" element={<Arena />} />
           <Route path="/quantize" element={<Studio />} />

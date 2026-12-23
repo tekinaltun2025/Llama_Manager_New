@@ -29,7 +29,7 @@ export default function TerminalDrawer() {
       setSelected('');
       return;
     }
-    const names = activeProcesses.map((p) => p.model_path.split('/').pop());
+    const names = activeProcesses.map((p) => p.model_name);
     if (!names.includes(selected)) setSelected(names[0]);
   }, [activeProcesses, selected]);
 
@@ -117,10 +117,10 @@ export default function TerminalDrawer() {
               className="bg-transparent border border-border rounded px-1.5 py-0.5 text-xs text-foreground max-w-[220px]"
             >
               {activeProcesses.map((p) => {
-                const name = p.model_path.split('/').pop();
+                const name = p.model_name;
                 return (
                   <option key={p.pid} value={name} className="bg-card">
-                    {name} :{p.port}
+                    {name.endsWith(` :${p.port}`) ? name : `${name} :${p.port}`}
                   </option>
                 );
               })}

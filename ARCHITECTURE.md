@@ -88,8 +88,8 @@ similarity score and `speedup` with a `faster` field.
 
 ## Frontend
 
-React 18 + Vite + Tailwind + Zustand. Routes: `/` (local models), `/hub` (Hugging Face), `/inspector`,
-`/runner`, `/studio` (launch presets), `/playground`, `/arena`, `/quantize`, `/settings`.
+React 18 + Vite + Tailwind + Zustand. Routes: `/` (Farm, also `/farm`), `/hub` (Hugging Face), `/inspector`,
+`/runner` (incl. launch presets; `/studio` redirects here), `/playground`, `/arena`, `/quantize`, `/settings`.
 
 | File | Role |
 |---|---|
@@ -98,8 +98,7 @@ React 18 + Vite + Tailwind + Zustand. Routes: `/` (local models), `/hub` (Huggin
 | `src/store/index.js` | Zustand store: active processes, hardware snapshot |
 | `src/components/layout/Dashboard.jsx` | Sidebar, telemetry top bar (CPU/RAM/VRAM-or-UMA/GPU/temp), terminal drawer |
 | `src/pages/Playground.jsx` | SSE reader, reasoning panel, per-request sampling, `think` toggle |
-| `src/pages/RunnerControl.jsx` | Model cards, flag form, command preview, log view |
-| `src/pages/ParameterStudio.jsx` | Preset CRUD against `/api/runner/presets`, launch with a preset |
+| `src/pages/RunnerControl.jsx` | Model cards, flag form, command preview, log view, preset CRUD against `/api/runner/presets` |
 | `src/pages/Arena.jsx` | Two-model comparison and metric display |
 | `src/pages/Studio.jsx` | Quantize/bench job launcher and live output |
 

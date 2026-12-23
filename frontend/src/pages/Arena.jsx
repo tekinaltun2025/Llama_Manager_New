@@ -9,7 +9,7 @@ import {
   GitCompareArrows,
   AlertTriangle,
 } from 'lucide-react';
-import { modelsApi, runnerApi, arenaApi } from '@/lib/api';
+import { modelsApi, chatApi, arenaApi } from '@/lib/api';
 import { useModelStore } from '@/store';
 import { useT } from '@/lib/i18n';
 
@@ -50,7 +50,7 @@ function Side({ title, model, setModel, models, output, stats, accent }) {
       >
         <option value="">{t('arena.selectModel')}</option>
         {models.map((m) => (
-          <option key={m} value={m}>{m}</option>
+          <option key={m.id} value={m.id}>{m.label}</option>
         ))}
       </select>
 
@@ -72,7 +72,7 @@ function Side({ title, model, setModel, models, output, stats, accent }) {
           </div>
           <div>
             <div className="text-muted-foreground">{t('arena.port')}</div>
-            <div className="font-mono">{stats.port}</div>
+            <div className="font-mono">{stats.port ?? t('pg.src.' + stats.source)}</div>
           </div>
         </div>
       )}
@@ -90,6 +90,8 @@ export default function Arena() {
   const availableModels = useModelStore((s) => s.availableModels);
   const setAvailableModels = useModelStore((s) => s.setAvailableModels);
 
+  // Seçenekler: id "kaynak:model". Çalışan Runner/çiftlik/NPU modelleri + yerel GGUF dosyaları
+  // (dosyalar Runner'da gerekirse otomatik yüklenir; çiftlik/NPU modelleri yalnızca hazırsa listelenir).
   const [models, setModels] = useState([]);
   const [modelA, setModelA] = useState('');
   const [modelB, setModelB] = useState('');
@@ -104,6 +106,16 @@ export default function Arena() {
   const [error, setError] = useState(null);
   const timerRef = useRef(null);
 
+  const srcOf = (id) => id.split(':')[0];
+  const modelOf = (id) => id.slice(srcOf(id).length + 1);
+
+  // Çalışan hedefleri listenin başına koy (aynı id'li dosya satırını çıkar)
+  const merge = (targets, list) => {
+    const seen = new Set(targets.map((x) => x.id));
+    const opts = targets.map((x) => ({ id: x.id, label: `${x.label} · ${t('pg.src.' + x.source)}` }));
+    return [...opts, ...list.filter((m) => !seen.has(m.id))];
+  };
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -115,15 +127,16 @@ export default function Arena() {
           .filter((m) => (m.size_bytes ?? 0) > 1_000_000)
           .filter((m) => !/mmproj/i.test(m.name || ''))
           .sort((a, b) => (b.size_bytes ?? 0) - (a.size_bytes ?? 0));
-        const list = usable.map((m) => m.name);
+        const targets = (await chatApi.targets().catch(() => ({ data: [] }))).data || [];
+        const list = merge(targets, usable.map((m) => ({ id: `runner:${m.name}`, label: m.name })));
         if (!alive) return;
         setModels(list);
         setAvailableModels(all);
         if (list.length >= 2) {
-          setModelA((prev) => prev || list[0]);
-          setModelB((prev) => prev || list[1]);
+          setModelA((prev) => prev || list[0].id);
+          setModelB((prev) => prev || list[1].id);
         } else if (list.length === 1) {
-          setModelA((prev) => prev || list[0]);
+          setModelA((prev) => prev || list[0].id);
         }
       } catch (e) {
         if (alive) setError(t('arena.errList', { msg: e.message || e }));
@@ -148,8 +161,10 @@ export default function Arena() {
     timerRef.current = setInterval(() => setElapsed((Date.now() - t0) / 1000), 250);
     try {
       const res = await arenaApi.compare({
-        model_a: modelA,
-        model_b: modelB,
+        model_a: modelOf(modelA),
+        model_b: modelOf(modelB),
+        source_a: srcOf(modelA),
+        source_b: srcOf(modelB),
         prompt,
         n_predict: Number(nPredict),
         temperature: Number(temperature),
@@ -167,12 +182,11 @@ export default function Arena() {
 
   const loadActive = async () => {
     try {
-      const res = await runnerApi.listActive();
-      const names = (res.data || []).map((p) => p.model_name);
-      if (names.length) {
-        setModels((prev) => Array.from(new Set([...prev, ...names])));
-        setModelA(names[0]);
-        setModelB(names[1] || names[0]);
+      const targets = (await chatApi.targets()).data || [];
+      if (targets.length) {
+        setModels((prev) => merge(targets, prev));
+        setModelA(targets[0].id);
+        setModelB((targets[1] || targets[0]).id);
       }
     } catch { /* yoksay */ }
   };

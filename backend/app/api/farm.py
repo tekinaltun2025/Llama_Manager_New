@@ -1,7 +1,6 @@
 """Çiftlik: makinedeki yapay zekâ servislerini tek tıkla başlatıp durdurur."""
 import asyncio
 import os
-import glob
 import json
 import math
 import re
@@ -18,35 +17,124 @@ from app.config import settings
 from app.i18n import L
 from app.services.gguf_metadata import is_listable_model
 from app.services.hardware_monitor import hardware_monitor
+from app.services import memory
 from app.services.process_manager import process_manager
 
 router = APIRouter(prefix="/api/farm", tags=["farm"])
 
-SWAP = "http://127.0.0.1:8080"
-FARM_CONFIG = os.path.expanduser("~") + "/Documents/Model_Farm/config.yaml"
-STT_PORT = 18089
-STT_ENV = os.path.expanduser("~") + "/Documents/Model_Farm/stt.env"
-STT_DEFAULT = os.path.expanduser("~") + "/Documents/Diji_V3/models/whisper-gpu/buzzasr-tr-large-v3.ggml.bin"
-STT_DIRS = [os.path.expanduser("~") + "/Documents/Diji_V3/models/whisper-gpu", os.path.expanduser("~") + "/.lmstudio/models/Set-1"]
+DEFAULTS_FILE = os.path.join(os.path.dirname(__file__), "..", "farm_defaults.json")
+_ACIKLAMA = {"en", "tr"}
+
+
+def _iki_dil(d, yer: str) -> tuple:
+    if not isinstance(d, dict) or set(d) != _ACIKLAMA or not all(isinstance(v, str) for v in d.values()):
+        raise ValueError(f"{yer} must be {{\"en\": ..., \"tr\": ...}}")
+    return d["en"], d["tr"]
+
+
+def _denetle(d: dict):
+    """Tanım dosyasının yapısını denetler; bozuksa ValueError (İngilizce teknik ayrıntı)."""
+    def gerek(kosul, mesaj):
+        if not kosul:
+            raise ValueError(mesaj)
+
+    def port(v, yer):
+        gerek(isinstance(v, int) and not isinstance(v, bool) and 0 < v < 65536, f"{yer} must be a port number")
+
+    def metin(v, yer):
+        gerek(isinstance(v, str) and v, f"{yer} must be a non-empty string")
+
+    gerek(isinstance(d, dict), "top level must be an object")
+    for k in ("swap_url", "farm_config"):
+        metin(d.get(k), k)
+    stt, npu = d.get("stt"), d.get("npu")
+    gerek(isinstance(stt, dict) and isinstance(npu, dict), "stt and npu must be objects")
+    port(stt.get("port"), "stt.port")
+    for k in ("env", "default", "process"):
+        metin(stt.get(k), f"stt.{k}")
+    gerek(isinstance(stt.get("dirs"), list), "stt.dirs must be a list")
+    for x in stt["dirs"]:
+        metin(x, "stt.dirs[]")
+    port(npu.get("port"), "npu.port")
+    for k in ("unit", "state_file", "device", "flm"):
+        metin(npu.get(k), f"npu.{k}")
+    items = d.get("items")
+    gerek(isinstance(items, list) and items, "items must be a non-empty list")
+    turler = {}
+    for n, i in enumerate(items):
+        gerek(isinstance(i, dict), f"items[{n}] must be an object")
+        metin(i.get("id"), f"items[{n}].id")
+        gerek(i["id"] not in turler, f"items[{n}].id is duplicated")
+        gerek(i.get("type") in ("model", "unit", "stt"), f"items[{n}].type must be model, unit or stt")
+        if i["type"] != "model":
+            metin(i.get("unit"), f"items[{n}].unit")
+        gerek(isinstance(i.get("chat", True), bool), f"items[{n}].chat must be true or false")
+        _iki_dil(i.get("name"), f"items[{n}].name")
+        _iki_dil(i.get("description"), f"items[{n}].description")
+        turler[i["id"]] = i["type"]
+    ortak = d.get("swap_partners")
+    gerek(isinstance(ortak, dict) and all(turler.get(k) == "model" and turler.get(v) == "model" for k, v in ortak.items()),
+          "swap_partners must map model ids to model ids")
+    presets = d.get("presets")
+    gerek(isinstance(presets, list), "presets must be a list")
+    adlar = set()
+    for n, p in enumerate(presets):
+        gerek(isinstance(p, dict), f"presets[{n}] must be an object")
+        metin(p.get("id"), f"presets[{n}].id")
+        gerek(p["id"] not in adlar, f"presets[{n}].id is duplicated")
+        adlar.add(p["id"])
+        _iki_dil(p.get("name"), f"presets[{n}].name")
+        _iki_dil(p.get("note"), f"presets[{n}].note")
+        gerek(isinstance(p.get("all_off", False), bool), f"presets[{n}].all_off must be true or false")
+        gerek(isinstance(p.get("steps"), list) and all(
+            isinstance(s, list) and len(s) == 2 and s[0] in ("start", "stop") and s[1] in turler for s in p["steps"]),
+            f"presets[{n}].steps must be [\"start\"|\"stop\", item id] pairs")
+
+
+def _yollari_ac(d: dict) -> dict:
+    e = os.path.expanduser
+    d["farm_config"] = e(d["farm_config"])
+    d["stt"].update(env=e(d["stt"]["env"]), default=e(d["stt"]["default"]), dirs=[e(x) for x in d["stt"]["dirs"]])
+    d["npu"].update(state_file=e(d["npu"]["state_file"]), flm=e(d["npu"]["flm"]))
+    return d
+
+
+def load_definitions(path: str = "") -> tuple:
+    """(tanımlar, hata). Dosya yoksa yerleşik tanımlar; bozuksa yerleşik tanımlar + neden."""
+    with open(DEFAULTS_FILE, encoding="utf-8") as f:
+        varsayilan = json.load(f)
+    if not path:
+        return _yollari_ac(varsayilan), None
+    try:
+        with open(os.path.expanduser(path), encoding="utf-8") as f:
+            d = json.load(f)
+        _denetle(d)
+        return _yollari_ac(d), None
+    except Exception as e:  # bozuk her dosya (RecursionError dahil) yerleşik tanımlara döner
+        return _yollari_ac(varsayilan), f"{path}: {e or type(e).__name__}"
+
+
+DEFS, DEFS_HATA = load_definitions(settings.FARM_DEFINITIONS_FILE)
+SWAP = DEFS["swap_url"]
+FARM_CONFIG = DEFS["farm_config"]
+STT_PORT = DEFS["stt"]["port"]
+STT_ENV = DEFS["stt"]["env"]
+STT_DEFAULT = DEFS["stt"]["default"]
+STT_DIRS = DEFS["stt"]["dirs"]
+STT_PROCESS = DEFS["stt"]["process"]
 SYSTEMCTL = ["systemctl", "--user"]
-NPU_UNIT = "model-farm-npu.service"
-NPU_JSON = os.path.dirname(FARM_CONFIG) + "/npu.json"
-NPU_DEVICE = "/dev/accel/accel0"
-NPU_FLM = "/var/cache/lemonade/bin/flm/npu/flm"
-NPU_PORT = 52625
+NPU_UNIT = DEFS["npu"]["unit"]
+NPU_JSON = DEFS["npu"]["state_file"]
+NPU_DEVICE = DEFS["npu"]["device"]
+NPU_FLM = DEFS["npu"]["flm"]
+NPU_PORT = DEFS["npu"]["port"]
 _npu_cache = None  # (zaman, {etiket: footprint}) ya da (zaman, None): flm list başarısız
 _npu_lock = asyncio.Lock()
 
-# id -> ((ad_en, ad_tr), (açıklama_en, açıklama_tr), tür, ayrıntı). tür: model | unit  | stt
-ITEMS = {
-    "qwen4": (("Main model", "Ana model"), ("Main AI for chat, code and image reading.", "Sohbet, kod ve görsel okuma için ana yapay zekâ."), "model", ""),
-    "flash-next": (("Deep model", "Derin model"), ("Smarter but slower; for hard tasks.", "Daha akıllı ama yavaş; zor işler için."), "model", ""),
-    "ocr": (("Document reading (OCR)", "Belge okuma"), ("Converts documents and tables to text.", "Belge ve tabloları metne çevirir."), "model", ""),
-    "stt": (("Speech recognition", "Ses tanıma"), ("Turns speech into text.", "Konuşmayı yazıya çevirir."), "stt", "whisper-server"),
-    "tts": (("Natural voice", "Doğal ses"), ("Reads text aloud in a natural voice.", "Yazıyı doğal sesle okur."), "unit", "ema-tts.service"),
-    "tts-hizli": (("Fast voice (Supertonic)", "Hızlı ses (Supertonic)"), ("Reads text aloud very fast.", "Yazıyı çok hızlı okur."), "unit", "farm-tts.service"),
-    "comfyui": (("Image and video", "Görsel ve video"), ("Generates images, video and music.", "Resim, video ve müzik üretir."), "unit", "comfyui.service"),
-}
+# id -> ((ad_en, ad_tr), (açıklama_en, açıklama_tr), tür, birim). tür: model | unit | stt
+ITEMS = {i["id"]: (_iki_dil(i["name"], ""), _iki_dil(i["description"], ""), i["type"], i.get("unit", ""))
+         for i in DEFS["items"]}
+SOHBET = {i["id"]: i.get("chat", True) for i in DEFS["items"]}  # llama-swap modeli sohbet edilebilir mi
 _loading: set = set()  # arka planda yüklenmekte olan modeller
 _tasks: set = set()
 
@@ -124,26 +212,17 @@ def _gerekli_gb(id_: str) -> float:
         raise HTTPException(status_code=400, detail=L("Farm config file could not be read.", "Çiftlik ayar dosyası okunamadı."))
     toplam = 0
     for f in dosyalar:
-        parts = re.match(r"^(.*)-\d{5}-of-(\d{5})(\.gguf)$", f)
         try:
-            xs = glob.glob(glob.escape(parts.group(1)) + "-?????-of-" + parts.group(2) + parts.group(3)) if parts else [f]
-            if parts and len(xs) != int(parts.group(2)):
-                raise OSError
-            toplam += sum(os.path.getsize(x) for x in xs)
+            toplam += memory.dosya_bayt(f)
         except OSError:
             raise HTTPException(status_code=400, detail=(
                 L(f"Model file not found: {os.path.basename(f)}. Pick another model on the card.",
                   f"Model dosyası bulunamadı: {os.path.basename(f)}. Karttan başka bir model seç.")))
-    return toplam * 1.2 / 1024**3
+    return toplam * memory.BAGLAM_PAYI / 1024**3
 
 
-def _bos_gb() -> float:
-    with open("/proc/meminfo") as f:
-        return int(re.search(r"MemAvailable:\s+(\d+)", f.read()).group(1)) / 1024**2
-
-
-SWAP_PARTNER = {"qwen4": "flash-next", "flash-next": "qwen4"}
-BELLEK_PAYI_GB = 8
+_bos_gb = memory.bos_gb
+SWAP_PARTNER = DEFS["swap_partners"]
 
 
 async def _bellek_kontrol(basla: list, serbest: list):
@@ -152,10 +231,7 @@ async def _bellek_kontrol(basla: list, serbest: list):
     st = {i: await _item_status(i, running) for i in set(basla) | set(serbest)}
     gerekli = sum(_gerekli_gb(i) for i in basla if st[i]["durum"] == "kapali")
     bos = _bos_gb() + sum(st[i]["bellek_gb"] or 0 for i in serbest if i not in basla and st[i]["durum"] != "kapali")
-    if gerekli > bos - BELLEK_PAYI_GB:
-        raise HTTPException(status_code=409, detail=(
-            L(f"Not enough memory: need ~{gerekli:.1f} GB, free {bos:.1f} GB. Stop another model first.",
-              f"Yeterli bellek yok: gereken ~{gerekli:.1f} GB, boş {bos:.1f} GB. Önce başka bir modeli durdur.")))
+    memory.kontrol(gerekli, bos)
 
 
 def _listable() -> list:
@@ -355,6 +431,9 @@ async def status():
         bellek["dilimler"] = [{"ad": a, "gb": round(g, 1)} for a, g in
                               [(L("System and apps", "Sistem ve uygulamalar"), sistem)] + acik + [(L("Free", "Boş"), bellek["bos_gb"])]]
     return {"ogeler": items, "npu": npu, "runner": runner, "bellek": bellek, "modeller": _modeller(),
+            "duzenler": [{"ad": k, "baslik": L(*a), "not": L(*n)} for k, (a, n) in PRESET_ADLARI.items()],
+            "tanim_hatasi": L("Farm definitions file ignored, using built-in defaults: ",
+                              "Çiftlik tanım dosyası yok sayıldı, yerleşik tanımlar kullanılıyor: ") + DEFS_HATA if DEFS_HATA else None,
             "stt_modeller": [{"dosya": f, "ad": os.path.splitext(f)[0]} for f in sorted(_stt_modeller(), key=str.lower)]}
 
 
@@ -385,8 +464,6 @@ async def _start(id_: str):
         t = asyncio.create_task(_warm(id_))
         _tasks.add(t)
         t.add_done_callback(_tasks.discard)
-    elif tur == "stt":
-        await _systemctl("start", "farm-stt.service", id_)
     else:
         await _systemctl("start", ayr, id_)
 
@@ -400,10 +477,10 @@ async def _stop(id_: str):
         except httpx.HTTPError:
             pass  # çiftlik zaten kapalı
     elif tur == "stt":
-        await _exec(*SYSTEMCTL, "stop", "farm-stt.service")
+        await _exec(*SYSTEMCTL, "stop", ayr)
         pid = _listener_pid(STT_PORT)
         try:
-            if pid and psutil.Process(pid).name() == "whisper-server":
+            if pid and psutil.Process(pid).name() == STT_PROCESS:
                 os.kill(pid, signal.SIGTERM)
         except (psutil.Error, ProcessLookupError):
             pass
@@ -411,13 +488,9 @@ async def _stop(id_: str):
         await _systemctl("stop", ayr, id_)
 
 
-PRESETS = {
-    "gunluk": [("stop", "comfyui"), ("start", "qwen4")],
-    "derin": [("stop", "comfyui"), ("start", "flash-next")],
-    "medya": [("stop", "qwen4"), ("stop", "flash-next"), ("start", "comfyui")],
-    "kapat": [("stop", "qwen4"), ("stop", "flash-next"), ("stop", "ocr"),
-              ("stop", "comfyui"), ("stop", "tts-hizli")],
-}
+PRESETS = {p["id"]: [tuple(x) for x in p["steps"]] for p in DEFS["presets"]}
+PRESET_ADLARI = {p["id"]: (_iki_dil(p["name"], ""), _iki_dil(p["note"], "")) for p in DEFS["presets"]}
+TUMUNU_KAPAT = {p["id"] for p in DEFS["presets"] if p.get("all_off")}  # hatada durmaz; NPU ve Runner süreçlerini de kapatır
 
 
 def _known(table, key):
@@ -444,15 +517,17 @@ async def preset(ad: str):
         try:
             await (_start if eylem == "start" else _stop)(id_)
         except Exception:
-            if ad != "kapat":
+            if ad not in TUMUNU_KAPAT:
                 raise
             hata.append(L(*ITEMS[id_][0]))
-    if ad == "kapat":
+    if ad in TUMUNU_KAPAT:
         try:
             await _npu_stop()
         except Exception:
             hata.append(L("NPU model", "NPU modeli"))
         for p in list(process_manager.get_all_processes()):
+            if getattr(p, "unit", None):
+                continue  # ayrı systemd biriminde: yalnızca açık Durdur ile kapanır
             try:
                 await _unload(p.model_name)
             except Exception:
@@ -462,7 +537,7 @@ async def preset(ad: str):
     return {"durum": "tamam", "duzen": ad}
 
 
-@router.post("/runner/{model_name}/stop")
+@router.post("/runner/{model_name:path}/stop")
 async def runner_stop(model_name: str):
     if not await process_manager.unload_model(model_name):
         raise HTTPException(status_code=404, detail=L("Process not found", "Süreç bulunamadı"))
@@ -542,6 +617,40 @@ async def _npu_stop():
         raise HTTPException(status_code=502, detail=L("Service could not be stopped: NPU model", "Servis durdurulamadı: NPU modeli"))
 
 
+async def _npu_model() -> Optional[str]:
+    """Çalışan ve hazır NPU modelinin etiketi (birimin `flm serve <etiket>` komutundan); yoksa None."""
+    active, pid = await _unit(NPU_UNIT)
+    if active != "active" or not pid or not await _npu_ready():
+        return None
+    try:
+        cmd = psutil.Process(pid).cmdline()
+        return cmd[cmd.index("serve") + 1]
+    except (psutil.Error, ValueError, IndexError):
+        return None
+
+
+async def chat_targets() -> list:
+    """Şu an hazır, sohbet edilebilen çiftlik ve NPU modelleri. Hiçbir modeli başlatmaz."""
+    out = [{"source": "farm", "model": m, "label": L(*ITEMS[m][0]) if m in ITEMS else m}
+           for m, state in (await _swap_running()).items() if state == "ready" and SOHBET.get(m, True)]
+    npu = await _npu_model()
+    if npu:
+        out.append({"source": "npu", "model": npu, "label": f"{L('NPU model', 'NPU modeli')} · {npu}"})
+    return out
+
+
+async def chat_url(source: str, model: str) -> str:
+    """Hazır çiftlik/NPU modelinin sohbet adresi. Hazır değilse 409: llama-swap'a yüklü olmayan
+    bir model adı gitmez (gitse o modeli yükler, başka modeli kapatırdı)."""
+    if source == "farm" and SOHBET.get(model, True) and (await _swap_running()).get(model) == "ready":
+        return SWAP + "/v1/chat/completions"
+    if source == "npu" and model and await _npu_model() == model:
+        return f"http://127.0.0.1:{NPU_PORT}/v1/chat/completions"
+    raise HTTPException(status_code=409, detail=L(
+        f"'{model}' is not running or not ready. Start it on the Farm page first.",
+        f"'{model}' çalışmıyor ya da hazır değil. Önce Çiftlik sayfasından başlat."))
+
+
 @router.post("/npu/start")
 async def npu_start():
     async with _npu_lock:
@@ -557,10 +666,7 @@ async def npu_start():
         gerekli, bos = info["footprint_gb"], _bos_gb()
         if gerekli is None:
             raise HTTPException(status_code=409, detail=L("Memory need of this NPU model is unknown.", "Bu NPU modelinin bellek ihtiyacı bilinmiyor."))
-        if gerekli > bos - BELLEK_PAYI_GB:
-            raise HTTPException(status_code=409, detail=(
-                L(f"Not enough memory: need ~{gerekli:.1f} GB, free {bos:.1f} GB. Stop another model first.",
-                  f"Yeterli bellek yok: gereken ~{gerekli:.1f} GB, boş {bos:.1f} GB. Önce başka bir modeli durdur.")))
+        memory.kontrol(gerekli, bos)
         if info["durum"] == "hata":
             await _exec(*SYSTEMCTL, "reset-failed", NPU_UNIT)
         rc, _ = await _exec("systemd-run", *SYSTEMCTL[1:], "--unit", NPU_UNIT.removesuffix(".service"), "--collect",

@@ -37,7 +37,7 @@ async def websocket_hardware(websocket: WebSocket):
         pass
 
 
-@router.websocket("/ws/logs/{model_name}")
+@router.websocket("/ws/logs/{model_name:path}")
 async def websocket_logs(websocket: WebSocket, model_name: str):
     """Canlı log akışı: llama-server stdout/stderr dosyasını tail eder."""
     await websocket.accept()

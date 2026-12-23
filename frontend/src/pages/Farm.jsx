@@ -3,13 +3,6 @@ import { Play, Square, Loader2, AlertTriangle } from 'lucide-react';
 import { farmApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 
-const PRESETS = [
-  { ad: 'gunluk', baslik: 'farm.preset.gunluk', not: 'farm.preset.gunluk.note' },
-  { ad: 'derin', baslik: 'farm.preset.derin', not: 'farm.preset.derin.note' },
-  { ad: 'medya', baslik: 'farm.preset.medya', not: 'farm.preset.medya.note' },
-  { ad: 'kapat', baslik: 'farm.preset.kapat', not: 'farm.preset.kapat.note' },
-];
-
 const RENKLER = ['bg-secondary', 'bg-slate-500', 'bg-sky-500', 'bg-emerald-500', 'bg-amber-500', 'bg-violet-500', 'bg-rose-500', 'bg-teal-500'];
 
 const DURUM = {
@@ -67,6 +60,9 @@ export default function Farm() {
       {(opError || error) && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{opError || error}</div>
       )}
+      {data?.tanim_hatasi && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">{data.tanim_hatasi}</div>
+      )}
 
       <div className="rounded-xl border border-border bg-card p-5 space-y-2">
         <div className="flex justify-between text-sm">
@@ -102,7 +98,7 @@ export default function Farm() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {PRESETS.map((p) => (
+        {data?.duzenler?.map((p) => (
           <button
             key={p.ad}
             disabled={busy !== null}
@@ -111,9 +107,9 @@ export default function Farm() {
           >
             <div className="flex items-center gap-2 font-semibold">
               {busy === p.ad && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t(p.baslik)}
+              {p.baslik}
             </div>
-            <div className="text-xs text-muted-foreground mt-1">{t(p.not)}</div>
+            <div className="text-xs text-muted-foreground mt-1">{p.not}</div>
           </button>
         ))}
       </div>

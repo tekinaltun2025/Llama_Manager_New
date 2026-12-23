@@ -23,7 +23,7 @@ def _resolve_llama_bin(name: str) -> str:
 class Settings(BaseSettings):
     # Application
     APP_NAME: str = "llama manager"
-    APP_VERSION: str = "1.0.8"
+    APP_VERSION: str = "1.0.9"
     DEBUG: bool = True
     
     # Backend Server
@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     LLAMA_BENCH_PATH: str = _resolve_llama_bin("llama-bench")
     # FastFlowLM (NPU) ikilisi; boşsa PATH'e, sonra Lemonade önbelleğine bakılır
     FLM_BIN: str = ""
+    # Çiftlik kart tanımları (JSON); boşsa yerleşik tanımlar (app/farm_defaults.json)
+    FARM_DEFINITIONS_FILE: str = ""
     LLAMA_SERVER_HOST: str = "127.0.0.1"
     LLAMA_SERVER_PORT_START: int = 9001  # 8081'de zaten çalışan bir llama-server olduğu için 9001'den başlıyoruz
     

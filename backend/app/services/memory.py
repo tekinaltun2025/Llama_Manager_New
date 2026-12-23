@@ -1,0 +1,39 @@
+"""Ortak bellek denetimi: bir model başlatılmadan önce yeterli boş bellek var mı?"""
+import glob
+import os
+import re
+
+from fastapi import HTTPException
+
+from app.i18n import L
+
+PAY_GB = 8  # sisteme bırakılan boş bellek payı
+BAGLAM_PAYI = 1.2  # dosya boyutuna eklenen bağlam (KV önbelleği) payı
+
+
+def bos_gb() -> float:
+    with open("/proc/meminfo") as f:
+        return int(re.search(r"MemAvailable:\s+(\d+)", f.read()).group(1)) / 1024**2
+
+
+def dosya_bayt(path: str) -> int:
+    """Dosya boyutu; çok parçalıysa (-0000K-of-0000N) tüm parçalar. Eksik dosya ya da parça: OSError."""
+    path = os.path.realpath(path)
+    parts = re.match(r"^(.*)-\d{5}-of-(\d{5})(\.gguf)$", path)
+    xs = glob.glob(glob.escape(parts.group(1)) + "-?????-of-" + parts.group(2) + parts.group(3)) if parts else [path]
+    if parts and len(xs) != int(parts.group(2)):
+        raise FileNotFoundError(path)
+    return sum(os.path.getsize(x) for x in xs)
+
+
+def gerekli_gb(paths: list) -> float:
+    """Model (+ mmproj) dosyaları x bağlam payı, GB."""
+    return sum(dosya_bayt(p) for p in paths) * BAGLAM_PAYI / 1024**3
+
+
+def kontrol(gerekli: float, bos: float):
+    """Sığmıyorsa 409 (gereken ve boş GB ile)."""
+    if gerekli > bos - PAY_GB:
+        raise HTTPException(status_code=409, detail=(
+            L(f"Not enough memory: need ~{gerekli:.1f} GB, free {bos:.1f} GB. Stop another model first.",
+              f"Yeterli bellek yok: gereken ~{gerekli:.1f} GB, boş {bos:.1f} GB. Önce başka bir modeli durdur.")))

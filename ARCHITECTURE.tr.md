@@ -88,8 +88,8 @@ olarak token düzeyinde benzerlik ve `faster` alanıyla `speedup` üretilir.
 
 ## Frontend
 
-React 18 + Vite + Tailwind + Zustand. Yollar: `/` (yerel modeller), `/hub` (Hugging Face),
-`/inspector`, `/runner`, `/studio` (başlatma presetleri), `/playground`, `/arena`, `/quantize`,
+React 18 + Vite + Tailwind + Zustand. Yollar: `/` (Çiftlik, `/farm` de), `/hub` (Hugging Face),
+`/inspector`, `/runner` (başlatma presetleri dahil; `/studio` buraya yönlenir), `/playground`, `/arena`, `/quantize`,
 `/settings`.
 
 | Dosya | Görev |
@@ -99,8 +99,7 @@ React 18 + Vite + Tailwind + Zustand. Yollar: `/` (yerel modeller), `/hub` (Hugg
 | `src/store/index.js` | Zustand: aktif süreçler, donanım anlık görüntüsü |
 | `src/components/layout/Dashboard.jsx` | Kenar çubuğu, telemetri üst barı (CPU/RAM/VRAM veya UMA/GPU/sıcaklık), terminal çekmecesi |
 | `src/pages/Playground.jsx` | SSE okuyucu, reasoning paneli, istek başına örnekleme, `think` anahtarı |
-| `src/pages/RunnerControl.jsx` | Model kartları, bayrak formu, komut önizleme, günlük görünümü |
-| `src/pages/ParameterStudio.jsx` | `/api/runner/presets` üzerinde preset CRUD, presetle başlatma |
+| `src/pages/RunnerControl.jsx` | Model kartları, bayrak formu, komut önizleme, günlük görünümü, `/api/runner/presets` üzerinde preset CRUD |
 | `src/pages/Arena.jsx` | İki model karşılaştırması ve metrik gösterimi |
 | `src/pages/Studio.jsx` | Quantize/bench iş başlatıcı ve canlı çıktı |
 

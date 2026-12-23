@@ -12,6 +12,7 @@ from app.config import settings
 from app.services.gguf_metadata import read_gguf_metadata, detect_mmproj, detect_lora_adapters, is_listable_model
 from app.services.hf_downloader import hf_downloader, DownloadProgress
 from app.i18n import L
+from app.services.process_manager import _model_file
 
 router = APIRouter(prefix="/api/gguf", tags=["gguf"])
 
@@ -215,7 +216,7 @@ async def cancel_download(download_id: str):
 @router.get("/metadata/{filename}")
 async def get_gguf_metadata(filename: str):
     """Read GGUF header metadata for a local file without loading tensors."""
-    file_path = os.path.join(settings.MODELS_DIR, filename)
+    file_path = _model_file(filename)
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail=L("Model file not found", "Model dosyası bulunamadı"))
 

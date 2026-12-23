@@ -28,6 +28,10 @@ async def lifespan(app: FastAPI):
         )
     process_manager.register_callback(process_update_callback)
 
+    # Panel yeniden başlasa da yaşayan systemd birimlerini geri bul
+    units = await process_manager.adopt_units()
+    if units:
+        print(f"Recovered runner units: {', '.join(units)}")
     # Önceki oturumdan kalan llama-server süreçlerini devral (port çakışmasını önler)
     adopted = await process_manager.adopt_existing()
     if adopted:
@@ -35,10 +39,11 @@ async def lifespan(app: FastAPI):
 
     yield
     
-    print("Shutting down... Terminating all model processes.")
-    active_models = list(process_manager.active_processes.keys())
-    for model_name in active_models:
-        await process_manager.unload_model(model_name)
+    # systemd birimindeki modeller kapanışta durdurulmaz; yalnızca açık Durdur ile durur.
+    print("Shutting down... Terminating model processes that are not in their own systemd unit.")
+    for p in list(process_manager.active_processes.values()):
+        if not p.unit:
+            await process_manager.unload_model(p.model_name)
 
 app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, lifespan=lifespan)
 

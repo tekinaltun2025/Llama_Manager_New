@@ -2,6 +2,31 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.9 — 2026-12-23
+
+### Changed
+- **Farm is the home page.** The Model Hub page is gone (it duplicated Runner Control).
+- **Parameter Studio merged into Runner Control.** Presets are a section of Runner Control;
+  `/studio` redirects to `/runner`.
+- **Runner models survive a panel restart.** They run as transient systemd user units
+  (`llama-runner-<port>.service`) with a memory cap and are rediscovered on startup. "Stop all" and
+  shutdown no longer stop them; only an explicit Stop does. Falls back to plain subprocesses when
+  the systemd user manager is not available.
+- Farm card definitions moved to `backend/app/farm_defaults.json`; an optional file named by
+  `FARM_DEFINITIONS_FILE` replaces them.
+
+### Added
+- **Memory check everywhere a model is loaded** (Runner Control, Arena, Farm share one check).
+  Runner Control offers "Start anyway".
+- **Playground and Arena can talk to Farm and NPU models** that are already running (proxied by
+  the backend; selecting one never loads or swaps a model).
+
+### Fixed
+- Runner Control parameters were ignored when starting a model.
+- A model that was slow to load could be started a second time and left running unseen.
+- Model and preset names with `..` or absolute paths are rejected.
+- `backend/app/models/schemas.py` was missing from the repository (ignored by a too-broad rule).
+
 ## 1.0.8 — 2026-12-23
 
 ### Added

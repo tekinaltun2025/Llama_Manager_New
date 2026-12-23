@@ -58,27 +58,26 @@ export const farmApi = {
 
 // Runner API (MODÜL B)
 export const runnerApi = {
-  load: (model_name, params) => api.post('/runner/load', { model_name, params }),
-  // RunnerControl bu adları kullanıyor; aynı uçlara alias.
-  loadModel: (model_name, params) => api.post('/runner/load', { model_name, params }),
+  // force: bellek denetimini atla ("Yine de başlat")
+  loadModel: (model_name, params, force = false) => api.post('/runner/load', { model_name, params, force }),
   previewCommand: (model_name, params) =>
     api.post('/runner/preview', { model_name, params }),
-  unload: (model_name) => api.post(`/runner/unload/${model_name}`),
-  unloadModel: (model_name) => api.post(`/runner/unload/${model_name}`),
+  unload: (model_name) => api.post(`/runner/unload/${encodeURIComponent(model_name)}`),
+  unloadModel: (model_name) => api.post(`/runner/unload/${encodeURIComponent(model_name)}`),
   listActive: () => api.get('/runner/active'),
   getLogs: (model_name, lines = 100) =>
-    api.get(`/runner/logs/${model_name}`, { params: { lines } }),
+    api.get(`/runner/logs/${encodeURIComponent(model_name)}`, { params: { lines } }),
   listPresets: () => api.get('/runner/presets'),
   savePreset: (name, { params }) =>
     api.post('/runner/presets', { name, params }),
-  getPreset: (name) => api.get(`/runner/presets/${name}`),
-  deletePreset: (name) => api.delete(`/runner/presets/${name}`),
-  loadFromPreset: (preset_name, model_name) =>
-    api.post(`/runner/load-from-preset/${preset_name}`, { model_name }),
+  getPreset: (name) => api.get(`/runner/presets/${encodeURIComponent(name)}`),
+  deletePreset: (name) => api.delete(`/runner/presets/${encodeURIComponent(name)}`),
 };
 
 // Chat API
 export const chatApi = {
+  // Şu an sohbet edilebilen modeller: Runner, çiftlik (llama-swap) ve NPU
+  targets: () => api.get('/chat/targets'),
   chat: (model_name, prompt, params) =>
     api.post('/chat', { model_name, prompt, ...params }, { responseType: 'text' }),
 };
