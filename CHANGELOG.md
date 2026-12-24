@@ -2,6 +2,13 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.16 — 2026-12-24
+
+### Added
+- **API addresses in Settings.** Address, model name and on/off state of Farm, NPU and running Runner
+  Control models and of services with a known address, in one list, with copy buttons. Models that are off are listed too.
+- `EXTRA_API_ADDRESSES` in `backend/.env` adds your own proxy addresses to that list.
+
 ## 1.0.15 — 2026-12-24
 
 ### Changed

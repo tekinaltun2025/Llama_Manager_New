@@ -112,6 +112,7 @@ Copy `backend/.env.example` to `backend/.env` and edit:
 | Variable | Default | Meaning |
 |---|---|---|
 | `MODELS_DIR` | `<repo>/models` | Where `.gguf` files live |
+| `EXTRA_API_ADDRESSES` | empty | Extra rows for the API list in Settings: `model\|name\|url`, separated by `;` |
 | `MODEL_SOURCE_DIRS` | `~/.lmstudio/models` | Folders (`:`-separated) scanned every 30 s; new models are linked into `MODELS_DIR`. Empty turns it off |
 | `LLAMA_SERVER_PATH` | auto-detected | `llama-server` binary |
 | `LLAMA_QUANTIZE_PATH` | auto-detected | `llama-quantize` binary |

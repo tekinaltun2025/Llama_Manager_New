@@ -100,6 +100,7 @@ export const chatApi = {
   targets: () => api.get('/chat/targets'),
   // Çalışan modellere bağlanma bilgisi (base URL, model adı)
   connect: () => api.get('/chat/connect'),
+  addresses: () => api.get('/chat/addresses'),
   chat: (model_name, prompt, params) =>
     api.post('/chat', { model_name, prompt, ...params }, { responseType: 'text' }),
 };

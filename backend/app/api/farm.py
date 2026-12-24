@@ -757,6 +757,26 @@ async def connect_targets() -> list:
     return out
 
 
+async def addresses() -> list:
+    """Kartların ve NPU modelinin API adresleri, kapalı olanlar da dahil. Hiçbir şeyi başlatmaz."""
+    running = await _swap_running()
+    out = [{"id": i, "ad": L(*ad), "url": SWAP + "/v1", "model": i, "acik": running.get(i) == "ready"}
+           for i, (ad, _, tur, _) in ITEMS.items() if tur == "model"]
+    for satir in filter(None, (s.strip() for s in settings.EXTRA_API_ADDRESSES.split(";"))):
+        model, ad, url = ([x.strip() for x in satir.split("|")] + ["", ""])[:3]
+        if url:
+            out.append({"id": f"extra:{model}:{url}", "ad": ad or model, "url": url, "model": model, "acik": running.get(model) == "ready"})
+    npu = await _npu_info()
+    if npu["model"]:
+        out.append({"id": "npu", "ad": npu["ad"], "url": npu["adres"], "model": npu["model"], "acik": npu["durum"] == "acik"})
+    for i, (ad, _, tur, _) in ITEMS.items():
+        url = f"http://127.0.0.1:{STT_PORT}/inference" if tur == "stt" else DENE.get(i, {}).get("url") or URLLER.get(i)
+        if tur != "model" and url:
+            out.append({"id": i, "ad": L(*ad), "url": url, "model": None,
+                        "acik": (await _item_status(i, running))["durum"] == "acik"})
+    return out
+
+
 async def apply_startup_preset() -> Optional[str]:
     """Panel açılışında Ayarlar'daki başlangıç düzenini bir kez uygular. Yalnızca ayar seçiliyse,
     hiçbir şey çalışmıyorsa ve bellek yetiyorsa (düzenin kendi denetimi). Varsayılan: yok."""

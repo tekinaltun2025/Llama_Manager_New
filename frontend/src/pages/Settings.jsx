@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Settings, Database, Server, Cpu, RefreshCw, SlidersHorizontal, HardDrive, Trash2 } from 'lucide-react';
+import { Settings, Database, Server, Cpu, Link2, RefreshCw, SlidersHorizontal, HardDrive, Trash2 } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 import { getLang } from '@/lib/i18n';
 import { settingsApi, modelsApi } from '@/lib/api';
+import ApiAddresses from '@/components/ApiAddresses';
 
 // Bileşen dışında: içeride tanımlanınca her çizimde yeniden kurulur, alanlar odağı kaybeder
 const Row = ({ label, value, hint }) => (
@@ -145,6 +146,10 @@ export default function SettingsPage() {
           {error}
         </div>
       )}
+
+      <Card icon={Link2} title={t('settings.api.title')}>
+        <ApiAddresses />
+      </Card>
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card icon={SlidersHorizontal} title={t('settings.edit.title')}>

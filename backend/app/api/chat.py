@@ -59,6 +59,14 @@ async def connect_info(request: Request) -> List[Dict[str, Any]]:
     return out
 
 
+@router.get("/addresses")
+async def api_addresses(request: Request) -> List[Dict[str, Any]]:
+    """Ayarlar sayfası: bütün API adresleri tek listede (çalışan Runner modelleri + çiftlik + NPU)."""
+    runner = [{"id": c["id"], "ad": c["model"], "url": c["base_url"], "model": c["model"], "acik": True}
+              for c in await connect_info(request) if c["source"] == "runner"]
+    return await farm.addresses() + runner
+
+
 @router.post("")
 @router.post("/")
 async def chat_proxy(request: ChatRequest):
