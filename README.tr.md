@@ -158,12 +158,12 @@ bir model seçin. llama-swap ayarında:
 
 ```yaml
 models:
-  "qwen4-gufo":
+  "Default":
     proxy: "http://127.0.0.1:10010"
     checkEndpoint: /v1/models
     cmd: >
       /path/to/repo/deploy/gufo-serve.sh /path/to/bin/gufo /path/to/model.args
-      --host 127.0.0.1 --port 10010 --served-model-name qwen4-gufo
+      --host 127.0.0.1 --port 10010 --served-model-name Default
 ```
 
 Ana modelle birlikte açık kalması için ikisini `swap: false, exclusive: true` olan tek gruba, derin modeli

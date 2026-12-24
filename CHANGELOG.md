@@ -2,6 +2,13 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.21 — 2026-12-24
+
+### Changed
+- The Gufo card's model is now called `Default` instead of `qwen4-gufo`, because the model behind it is picked on
+  the card. Rename the entry in your llama-swap config and keep `qwen4-gufo` in its `aliases` (and as an extra
+  `--served-model-name`), so existing clients keep working.
+
 ## 1.0.20 — 2026-12-24
 
 ### Added

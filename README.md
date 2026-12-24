@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.20** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.21** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Runner Control |
 |---|---|
@@ -185,12 +185,12 @@ llama-swap config:
 
 ```yaml
 models:
-  "qwen4-gufo":
+  "Default":
     proxy: "http://127.0.0.1:10010"
     checkEndpoint: /v1/models
     cmd: >
       /path/to/repo/deploy/gufo-serve.sh /path/to/bin/gufo /path/to/model.args
-      --host 127.0.0.1 --port 10010 --served-model-name qwen4-gufo
+      --host 127.0.0.1 --port 10010 --served-model-name Default
 ```
 
 To run it next to the main model, put both in one group with `swap: false, exclusive: true`, and the

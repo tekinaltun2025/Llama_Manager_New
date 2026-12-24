@@ -16,7 +16,7 @@ def test_fixed_model_cannot_be_changed(calls, monkeypatch):
 
 def test_deep_model_swaps_with_the_others(mem, calls):
     mem["gerekli"] = 13.0  # tek başına sığmaz (20 - 8)
-    for acik, acilan in (("qwen4", "flash-next"), ("qwen4-gufo", "flash-next"), ("flash-next", "qwen4-gufo")):
+    for acik, acilan in (("qwen4", "flash-next"), ("Default", "flash-next"), ("flash-next", "Default")):
         mem["durum"], mem["bellek"] = {acik: "acik"}, {acik: 20.0}
         assert client.post(f"/api/farm/{acilan}/start").status_code == 200
 

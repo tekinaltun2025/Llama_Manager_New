@@ -157,18 +157,18 @@ def test_pick_writes_state_and_restarts_only_gufo(tmp_path, gufo, calls, mem, mo
     p = _dosya(tmp_path / "lm/Q.gguf", 9000)
     _katalog([{"bayt": 9000, "taslak": None}])
     g.MODELLER[:] = g.listele(gufo)
-    assert client.post("/api/farm/qwen4-gufo/model", json={"dosya": "yok.gguf"}).status_code == 400
-    assert client.post("/api/farm/qwen4-gufo/model", json={"dosya": "Q.gguf"}).status_code == 200
+    assert client.post("/api/farm/Default/model", json={"dosya": "yok.gguf"}).status_code == 400
+    assert client.post("/api/farm/Default/model", json={"dosya": "Q.gguf"}).status_code == 200
     assert calls == []  # kapalıyken yalnızca seçilir
     assert open(gufo["state_file"]).read() == f"-m\n{p}\n"
-    assert (farm._slot_model("qwen4-gufo"), farm._slot_files("qwen4-gufo")) == ("Q.gguf", [str(p)])
+    assert (farm._slot_model("Default"), farm._slot_files("Default")) == ("Q.gguf", [str(p)])
 
     async def acik():
-        return {"qwen4": "ready", "qwen4-gufo": "ready"}
+        return {"qwen4": "ready", "Default": "ready"}
 
     monkeypatch.setattr(farm, "_swap_running", acik)
-    assert client.post("/api/farm/qwen4-gufo/model", json={"dosya": "Q.gguf"}).status_code == 200
-    assert calls == [("stop", "qwen4-gufo"), ("start", "qwen4-gufo")]
+    assert client.post("/api/farm/Default/model", json={"dosya": "Q.gguf"}).status_code == 200
+    assert calls == [("stop", "Default"), ("start", "Default")]
 
 
 def test_too_big_pick_changes_nothing_while_running(tmp_path, gufo, calls, monkeypatch):
@@ -177,7 +177,7 @@ def test_too_big_pick_changes_nothing_while_running(tmp_path, gufo, calls, monke
     g.secim_yaz(gufo["state_file"], ["-m", "/eski.gguf"])
 
     async def acik():
-        return {"qwen4-gufo": "ready"}
+        return {"Default": "ready"}
 
     monkeypatch.setattr(farm, "_swap_running", acik)
     monkeypatch.setattr(farm, "_pids_by_cmd", lambda *n: [7])
@@ -185,11 +185,11 @@ def test_too_big_pick_changes_nothing_while_running(tmp_path, gufo, calls, monke
     monkeypatch.setattr(farm, "_bos_gb", lambda: 10.0)
     monkeypatch.setattr(farm.memory, "dosya_bayt", lambda f: boyut * 1024**3)
     boyut = 30  # 36 GB gerekir, 10 + 30 - 8 = 32 var
-    assert client.post("/api/farm/qwen4-gufo/model", json={"dosya": "Q.gguf"}).status_code == 409
-    assert (calls, farm._slot_model("qwen4-gufo")) == ([], "eski.gguf")
+    assert client.post("/api/farm/Default/model", json={"dosya": "Q.gguf"}).status_code == 409
+    assert (calls, farm._slot_model("Default")) == ([], "eski.gguf")
     boyut = 25  # 30 GB: Gufo'nun kendi belleği sayılınca sığar
-    assert client.post("/api/farm/qwen4-gufo/model", json={"dosya": "Q.gguf"}).status_code == 200
-    assert calls == [("stop", "qwen4-gufo"), ("start", "qwen4-gufo")]
+    assert client.post("/api/farm/Default/model", json={"dosya": "Q.gguf"}).status_code == 200
+    assert calls == [("stop", "Default"), ("start", "Default")]
 
 
 def test_same_file_name_listed_once(tmp_path, gufo):
@@ -212,13 +212,13 @@ def test_multipart_loom_memory_counted_once(tmp_path, gufo):
     (tmp_path / "depo/installed.json").write_text(json.dumps({"models": [{"id": "m", "source": PAKET, "components": [
         {"files": [{"path": "UD/W-00001-of-00002.gguf"}, {"path": "UD/W-00002-of-00002.gguf"}]}, {"files": [{"path": "draft.gguf"}]}]}]}))
     g.secim_yaz(gufo["state_file"], ["--model", PAKET])
-    assert farm._gerekli_gb("qwen4-gufo") == pytest.approx(23000 * 1.2 / 1024**3)
+    assert farm._gerekli_gb("Default") == pytest.approx(23000 * 1.2 / 1024**3)
 
 
 def test_broken_state_and_cache_files_ignored(gufo):
     with open(gufo["state_file"], "wb") as f:
         f.write(b"-m\n/\xff.gguf\n")
-    assert farm._slot_model("qwen4-gufo") is None
+    assert farm._slot_model("Default") is None
     saglam = {"zaman": 5, "yerlesik": [{"bayt": 7, "taslak": None, "akis": False}], "loom": {"p": [["a", 1, S]]}}
     _katalog()
     for d, bos in ((saglam, False), ({**saglam, "zaman": "x"}, True), ({**saglam, "yerlesik": [{"bayt": 7}]}, True),
@@ -255,19 +255,19 @@ def test_link_wrong_size_blob_repeated_sha_and_cancel(tmp_path, gufo):
 
 def test_start_without_a_pick_is_refused(gufo):
     with pytest.raises(farm.HTTPException) as e:
-        farm._gerekli_gb("qwen4-gufo")
+        farm._gerekli_gb("Default")
     assert e.value.status_code == 400
 
 
 def _sec_ve_bekle(cfg):
     async def calis():
         g.MODELLER[:] = g.listele(cfg)
-        await farm.set_model("qwen4-gufo", {"dosya": PAKET})
+        await farm.set_model("Default", {"dosya": PAKET})
         with pytest.raises(farm.HTTPException) as e:  # aynı anda tek hazırlık
-            await farm.set_model("qwen4-gufo", {"dosya": PAKET})
-        ara = await farm._item_status("qwen4-gufo", {})
+            await farm.set_model("Default", {"dosya": PAKET})
+        ara = await farm._item_status("Default", {})
         await asyncio.gather(*farm._tasks)
-        return e.value.status_code, ara["hazirlanan"], await farm._item_status("qwen4-gufo", {})
+        return e.value.status_code, ara["hazirlanan"], await farm._item_status("Default", {})
 
     return asyncio.run(calis())
 
@@ -281,10 +281,10 @@ def test_loom_pick_links_verified_files_then_installs(tmp_path, gufo, calls, mem
     assert cagri[0] == f"model install {PAKET}"
     assert sorted(cagri[1:3]) == sorted(k[2] for k in kilit)  # kurulumdan önce bütün ağırlıklar bağlı
     assert os.path.samefile(tmp_path / "lm/a/Muse.gguf", tmp_path / "depo/blobs" / kilit[0][2])
-    assert [os.path.basename(f) for f in farm._slot_files("qwen4-gufo")] == ["Muse.gguf", "dflash-Muse.gguf"]
-    assert farm._gerekli_gb("qwen4-gufo") == pytest.approx(14000 * 1.2 / 1024**3)
+    assert [os.path.basename(f) for f in farm._slot_files("Default")] == ["Muse.gguf", "dflash-Muse.gguf"]
+    assert farm._gerekli_gb("Default") == pytest.approx(14000 * 1.2 / 1024**3)
     monkeypatch.setattr(g, "hazirla", None)  # kurulu paket yeniden hazırlanmaz
-    assert client.post("/api/farm/qwen4-gufo/model", json={"dosya": PAKET}).status_code == 200
+    assert client.post("/api/farm/Default/model", json={"dosya": PAKET}).status_code == 200
 
 
 @pytest.mark.parametrize("bozuk", ["sha", "guncellendi"])
@@ -303,7 +303,7 @@ def test_loom_failure_keeps_old_pick(tmp_path, gufo, calls, mem_yok, monkeypatch
     assert ("corrupted" if bozuk == "sha" else "not on the disk") in son["hata"]
     assert (son["model"], son["hazirlanan"]) == ("eski.gguf", None)
     assert not os.path.exists(tmp_path / "depo/cagri")
-    assert client.post("/api/farm/qwen4-gufo/start").status_code == 400  # eski.gguf yok; eski hazırlık hatası silinir
+    assert client.post("/api/farm/Default/start").status_code == 400  # eski.gguf yok; eski hazırlık hatası silinir
     assert farm._gufo_hazirlik["hata"] is None
 
 
@@ -324,25 +324,25 @@ def test_status_lists_models_without_network(gufo, mem_yok, monkeypatch):
     g.MODELLER[:] = [{"dosya": "x.gguf", "ad": "x", "arg": [], "dosyalar": [], "loom": False}]
     r = client.get("/api/farm/status").json()
     assert r["gufo_modeller"] == [{"dosya": "x.gguf", "ad": "x"}]
-    assert next(o for o in r["ogeler"] if o["id"] == "qwen4-gufo")["model"] is None
+    assert next(o for o in r["ogeler"] if o["id"] == "Default")["model"] is None
 
 
 def test_process_memory_not_mixed_with_main_model(gufo, monkeypatch):
     g.secim_yaz(gufo["state_file"], ["-m", "/m.gguf"])
     monkeypatch.setattr(farm, "_slot_model", lambda _: "m.gguf")  # iki kartta aynı dosya
-    surecler = {7: "/x/gufo serve llm --served-model-name qwen4-gufo -m /m.gguf", 8: "/x/llama-server -m /m.gguf"}
+    surecler = {7: "/x/gufo serve llm --served-model-name Default -m /m.gguf", 8: "/x/llama-server -m /m.gguf"}
     monkeypatch.setattr(farm, "_pids_by_cmd", lambda *n: [p for p, c in surecler.items() if all(x in c for x in n)])
     monkeypatch.setattr(farm, "_rss_gb", lambda pids: float(sum(pids)))
-    for id_, pid in (("qwen4-gufo", 7.0), ("qwen4", 8.0)):
+    for id_, pid in (("Default", 7.0), ("qwen4", 8.0)):
         assert asyncio.run(farm._item_status(id_, {id_: "ready"}))["bellek_gb"] == pid
 
 
 def test_main_and_gufo_do_not_free_each_other(mem, calls):
     mem["gerekli"] = 13.0  # boş 20, pay 8: tek başına sığmaz
     mem["durum"], mem["bellek"] = {"qwen4": "acik"}, {"qwen4": 20.0}
-    assert client.post("/api/farm/qwen4-gufo/start").status_code == 409
+    assert client.post("/api/farm/Default/start").status_code == 409
     mem["gerekli"] = 12.0
-    assert client.post("/api/farm/qwen4-gufo/start").status_code == 200
+    assert client.post("/api/farm/Default/start").status_code == 200
 
 
 def test_serve_script_passes_picked_arguments(tmp_path):

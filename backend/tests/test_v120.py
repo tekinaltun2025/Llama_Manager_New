@@ -41,18 +41,18 @@ def test_streamed_model_listed_by_cache_size(buyuk):
 def test_streamed_model_memory_check(buyuk, calls, monkeypatch):  # noqa: F811
     _, cfg = buyuk
     g.MODELLER[:] = g.listele(cfg)
-    assert client.post("/api/farm/qwen4-gufo/model", json={"dosya": "DS.gguf"}).status_code == 200
-    assert farm._gerekli_gb("qwen4-gufo") == 64 + g.AKIS_EK_GB
+    assert client.post("/api/farm/Default/model", json={"dosya": "DS.gguf"}).status_code == 200
+    assert farm._gerekli_gb("Default") == 64 + g.AKIS_EK_GB
 
     async def acik():
-        return {"qwen4-gufo": "ready"}
+        return {"Default": "ready"}
 
     monkeypatch.setattr(farm, "_swap_running", acik)
     monkeypatch.setattr(farm, "_pids_by_cmd", lambda *n: [7])
     monkeypatch.setattr(farm, "_rss_gb", lambda pids: 30.0)
     for bos, kod in ((65.0, 409), (66.0, 200)):  # 88 + 8 pay = 96
         monkeypatch.setattr(farm, "_bos_gb", lambda: bos)
-        assert client.post("/api/farm/qwen4-gufo/model", json={"dosya": "DS.gguf"}).status_code == kod
+        assert client.post("/api/farm/Default/model", json={"dosya": "DS.gguf"}).status_code == kod
 
 
 def test_old_catalog_without_stream_field_is_refreshed(gufo, monkeypatch):  # noqa: F811
