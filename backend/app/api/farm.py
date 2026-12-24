@@ -20,7 +20,7 @@ from app.config import settings
 from app.i18n import L
 from app.services.gguf_metadata import is_listable_model
 from app.services.hardware_monitor import hardware_monitor
-from app.services import memory, user_settings
+from app.services import gufo_models, memory, user_settings
 from app.services.process_manager import process_manager
 
 router = APIRouter(prefix="/api/farm", tags=["farm"])
@@ -65,6 +65,14 @@ def _denetle(d: dict):
     port(npu.get("port"), "npu.port")
     for k in ("unit", "state_file", "device", "flm"):
         metin(npu.get(k), f"npu.{k}")
+    gufo = d.get("gufo")
+    if gufo is not None:
+        gerek(isinstance(gufo, dict), "gufo must be an object")
+        for k in ("bin", "state_file", "loom_tag"):
+            metin(gufo.get(k), f"gufo.{k}")
+        gerek(isinstance(gufo.get("dirs"), list), "gufo.dirs must be a list")
+        for x in gufo["dirs"]:
+            metin(x, "gufo.dirs[]")
     items = d.get("items")
     gerek(isinstance(items, list) and items, "items must be a non-empty list")
     turler = {}
@@ -77,6 +85,9 @@ def _denetle(d: dict):
             metin(i.get("unit"), f"items[{n}].unit")
         gerek(isinstance(i.get("chat", True), bool), f"items[{n}].chat must be true or false")
         gerek(isinstance(i.get("fixed_model", False), bool), f"items[{n}].fixed_model must be true or false")
+        gerek("engine" not in i or (i["engine"] == "gufo" and i["type"] == "model" and gufo is not None
+                                    and not any(x.get("engine") for x in items[:n])),
+              f"items[{n}].engine must be gufo, on a single model item, with a gufo section")
         if "url" in i:
             gerek(isinstance(i["url"], str) and i["url"].startswith(("http://", "https://")), f"items[{n}].url must be an http URL")
         if "try" in i:
@@ -113,6 +124,8 @@ def _yollari_ac(d: dict) -> dict:
     d["farm_config"] = e(d["farm_config"])
     d["stt"].update(env=e(d["stt"]["env"]), default=e(d["stt"]["default"]), dirs=[e(x) for x in d["stt"]["dirs"]])
     d["npu"].update(state_file=e(d["npu"]["state_file"]), flm=e(d["npu"]["flm"]))
+    if d.get("gufo"):
+        d["gufo"].update(bin=e(d["gufo"]["bin"]), state_file=e(d["gufo"]["state_file"]), dirs=[e(x) for x in d["gufo"]["dirs"]])
     return d
 
 
@@ -155,10 +168,13 @@ ITEMS = {i["id"]: (_iki_dil(i["name"], ""), _iki_dil(i["description"], ""), i["t
 SOHBET = {i["id"]: i.get("chat", True) for i in DEFS["items"]}  # llama-swap modeli sohbet edilebilir mi
 DENE = {i["id"]: i["try"] for i in DEFS["items"] if "try" in i}  # "Dene" kutusu: {"kind": stt|tts|ocr, "url": ...}
 SABIT = {i["id"] for i in DEFS["items"] if i.get("fixed_model")}  # modeli karttan değiştirilemez
+GUFO = DEFS.get("gufo")
+GUFO_ID = next((i["id"] for i in DEFS["items"] if i.get("engine")), None)  # modeli config.yaml'da değil, seçim dosyasında
 URLLER = {i["id"]: i["url"] for i in DEFS["items"] if "url" in i}  # çalışırken açılabilen web arayüzü
 _loading: set = set()  # arka planda yüklenmekte olan modeller
 _hatalar: dict = {}  # id -> son başlatma hatası (llama-swap /running hatayı bildirmez)
 _tasks: set = set()
+_gufo_hazirlik = {"ad": None, "hata": None}  # hazırlanan Loom paketi ve son hazırlık hatası
 
 
 def _slot_span(lines: list, id_: str):
@@ -173,6 +189,8 @@ def _slot_span(lines: list, id_: str):
 
 def _slot_model(id_: str) -> Optional[str]:
     """Yuvanın şu anki `-m` dosya adı."""
+    if id_ == GUFO_ID:
+        return gufo_models.secili_model(gufo_models.secim_oku(GUFO["state_file"]))
     try:
         lines = open(FARM_CONFIG, encoding="utf-8").read().splitlines()
         a, b = _slot_span(lines, id_)
@@ -215,6 +233,9 @@ def _stt_yol() -> str:
 
 def _slot_files(id_: str) -> list:
     """Yuvanın `-m` ve `--mmproj` dosyalarının gerçek yolları (`${m}` makrosu açılır)."""
+    if id_ == GUFO_ID:
+        arg = gufo_models.secim_oku(GUFO["state_file"])
+        return [os.path.realpath(f) for f in gufo_models.secim_dosyalari(arg)] if arg else []
     text = open(FARM_CONFIG, encoding="utf-8").read()
     macro = re.search(r'^\s*"m":\s*(\S+)', text, re.M)
     lines = text.split("\n")
@@ -230,8 +251,16 @@ def _gerekli_gb(id_: str) -> float:
     """Model + mmproj dosya boyutu (çok parçalıysa tüm parçalar) x 1.2."""
     try:
         dosyalar = [_stt_yol()] if id_ == "stt" else _slot_files(id_)
+        if id_ == GUFO_ID and not dosyalar:
+            raise FileNotFoundError
     except (OSError, TypeError):
+        if id_ == GUFO_ID:
+            raise HTTPException(status_code=400, detail=L("Pick a model on the card first.", "Önce karttan bir model seç."))
         raise HTTPException(status_code=400, detail=L("Farm config file could not be read.", "Çiftlik ayar dosyası okunamadı."))
+    return _dosya_gb(dosyalar)
+
+
+def _dosya_gb(dosyalar: list) -> float:
     toplam = 0
     for f in dosyalar:
         try:
@@ -421,13 +450,17 @@ async def _item_status(id_: str, running: dict) -> dict:
                 durum = "acik"
             elif state == "starting" or (not state and id_ in _loading):
                 durum = "yukleniyor"
-            rp = runner.get(model)
-            pids = [p for p in {*_pids_by_cmd("llama-server", model), *_pids_by_cmd("gufo", model)} if not rp or p != rp.pid] if state and model else []
+            # Gufo aynı dosyayı ana modelle birlikte açabilir: süreç dosyadan değil kartın adından bulunur
+            rp = runner.get(model) if id_ != GUFO_ID else None
+            aranan = ("gufo", f"--served-model-name {id_}") if id_ == GUFO_ID else ("llama-server", model)
+            pids = [p for p in _pids_by_cmd(*aranan) if not rp or p != rp.pid] if state and model else []
             if rp:
                 if durum == "kapali":
                     durum = _runner_durum(rp)
                 pids.append(rp.pid)
                 extra = {"runner_id": rp.model_name, "runner_port": rp.port}
+            if id_ == GUFO_ID:
+                extra["hazirlanan"], hata = _gufo_hazirlik["ad"], _gufo_hazirlik["hata"]
         elif tur == "stt":
             pid = _listener_pid(STT_PORT)
             durum, pids = ("acik", [pid]) if pid else ("kapali", [])
@@ -480,6 +513,7 @@ async def status():
         bellek["dilimler"] = [{"ad": a, "gb": round(g, 1)} for a, g in
                               [(L("System and apps", "Sistem ve uygulamalar"), sistem)] + acik + [(L("Free", "Boş"), bellek["bos_gb"])]]
     return {"ogeler": items, "npu": npu, "runner": runner, "bellek": bellek, "modeller": _modeller(),
+            "gufo_modeller": [{"dosya": m["dosya"], "ad": m["ad"]} for m in gufo_models.MODELLER],
             "duzenler": [{"ad": k, "baslik": L(*a), "not": L(*n)} for k, (a, n) in PRESET_ADLARI.items()],
             "tanim_hatasi": L("Farm definitions file ignored, using built-in defaults: ",
                               "Çiftlik tanım dosyası yok sayıldı, yerleşik tanımlar kullanılıyor: ") + DEFS_HATA if DEFS_HATA else None,
@@ -890,6 +924,8 @@ async def npu_set_model(govde: dict = Body(...)):
 @router.post("/{id_}/start")
 async def start(id_: str):
     _known(ITEMS, id_)
+    if id_ == GUFO_ID:
+        _gufo_hazirlik["hata"] = None
     if ITEMS[id_][2] in ("model", "stt"):
         if (await _item_status(id_, await _swap_running()))["durum"] not in ("kapali", "hata"):
             return {"durum": "tamam"}
@@ -913,6 +949,33 @@ async def stop(id_: str):
     return {"durum": "tamam"}
 
 
+async def _gufo_sec(arg: list):
+    """Seçimi yazar. Kart açıksa yalnızca o kapanıp yeni modelle açılır; yeni model sığmıyorsa hiçbir şey değişmez."""
+    running = await _swap_running()
+    acik = GUFO_ID in _loading or GUFO_ID in running
+    if acik:
+        kendi = (await _item_status(GUFO_ID, running))["bellek_gb"] or 0
+        memory.kontrol(_dosya_gb(gufo_models.secim_dosyalari(arg)), _bos_gb() + kendi)
+    try:
+        gufo_models.secim_yaz(GUFO["state_file"], arg)
+    except OSError:
+        raise HTTPException(status_code=502, detail=L("Model selection could not be saved.", "Model seçimi kaydedilemedi."))
+    if acik:
+        await _stop(GUFO_ID)
+        await _start(GUFO_ID)
+
+
+async def _gufo_hazirla(m: dict):
+    """Loom paketini arka planda kurar, bitince seçer."""
+    try:
+        await gufo_models.hazirla(m["dosya"], GUFO)
+        await _gufo_sec(m["arg"])
+    except Exception as e:
+        _gufo_hazirlik["hata"] = f"{m['ad']}: {e.detail if isinstance(e, HTTPException) else type(e).__name__}"
+    finally:
+        _gufo_hazirlik["ad"] = None
+
+
 @router.post("/{id_}/model")
 async def set_model(id_: str, govde: dict = Body(...)):
     if id_ not in ITEMS or ITEMS[id_][2] not in ("model", "stt"):
@@ -922,6 +985,22 @@ async def set_model(id_: str, govde: dict = Body(...)):
     dosya = govde.get("dosya")
     if not isinstance(dosya, str):
         raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))
+    if id_ == GUFO_ID:
+        m = next((m for m in gufo_models.MODELLER if m["dosya"] == dosya), None)
+        if not m:
+            raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))
+        if _gufo_hazirlik["ad"]:
+            raise HTTPException(status_code=409, detail=L(f"{_gufo_hazirlik['ad']} is being prepared. Wait for it to finish.",
+                                                          f"{_gufo_hazirlik['ad']} hazırlanıyor. Bitmesini bekle."))
+        _gufo_hazirlik["hata"] = None
+        if m["loom"] and not gufo_models.kurulu(dosya):
+            _gufo_hazirlik["ad"] = m["ad"]
+            t = asyncio.create_task(_gufo_hazirla(m))
+            _tasks.add(t)
+            t.add_done_callback(_tasks.discard)
+        else:
+            await _gufo_sec(m["arg"])
+        return {"durum": "tamam"}
     if id_ == "stt":
         if dosya not in _stt_modeller():
             raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))

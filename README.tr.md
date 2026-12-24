@@ -148,6 +148,27 @@ Tüm uçlar `/api` altındadır. Etkileşimli doküman: `http://127.0.0.1:8001/d
 | `GET` | `/api/hardware/metrics` | Tek seferlik telemetri |
 | `WS` | `/ws/hardware`, `/ws/logs/{model}` | Telemetri akışı, süreç günlüğü |
 
+## Gufo kartı
+
+Çiftlik sayfasındaki kartın model listesi, diskteki modellerden
+[Gufo](https://github.com/gufo-org/gufo)'nun açabildikleriyle kendiliğinden dolar (yerleşik modeller ve
+`strix-halo` etiketli Loom paketleri). Seçim, tanım dosyasındaki `gufo` bölümünün `state_file` yoluna satır
+başına bir argüman olarak yazılır; `deploy/gufo-serve.sh` Gufo'yu bu seçimle açar. İlk açılıştan önce karttan
+bir model seçin. llama-swap ayarında:
+
+```yaml
+models:
+  "qwen4-gufo":
+    proxy: "http://127.0.0.1:10010"
+    checkEndpoint: /v1/models
+    cmd: >
+      /path/to/repo/deploy/gufo-serve.sh /path/to/bin/gufo /path/to/model.args
+      --host 127.0.0.1 --port 10010 --served-model-name qwen4-gufo
+```
+
+Ana modelle birlikte açık kalması için ikisini `swap: false, exclusive: true` olan tek gruba, derin modeli
+kendi `exclusive: true` grubuna koyun.
+
 ## Notlar ve sınırlar
 
 - **Düşünen modeller** (Qwen3.x, DeepSeek-R1 damıtmaları…): yanıt `content` yerine

@@ -2,6 +2,22 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.14 — 2026-12-24
+
+### Added
+- **Model picker on the Gufo card.** It lists the models on this computer that Gufo can really open:
+  its built-in models and [Loom](https://huggingface.co/loom-fun) packages whose files are complete on
+  disk and fit in memory. New downloads show up within 30 seconds; the catalog is refreshed once a day.
+- Picking a Loom package checks its files and links them into Gufo's model folder, so no weights are
+  downloaded or copied. The card shows the progress and any error.
+- `deploy/gufo-serve.sh` starts Gufo with the picked model. The choice is kept in its own file, so
+  changing it never touches the llama-swap config or the other models.
+
+### Changed
+- The main and Gufo models can run together (needs the llama-swap groups shown in the README). The
+  deep model still closes both.
+- Farm definitions: new optional `gufo` section, and `"engine": "gufo"` on one model item.
+
 ## 1.0.13 — 2026-12-24
 
 ### Added

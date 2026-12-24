@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.13** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.14** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Runner Control |
 |---|---|
@@ -173,6 +173,27 @@ The Farm page is optional and drives things that live outside this repo:
 
 Card definitions (paths, service names, ports, layouts) ship as `backend/app/farm_defaults.json`; to
 adjust them for your machine, point the `FARM_DEFINITIONS_FILE` setting at your own copy. Without llama-swap the rest of the app works as before and the Farm cards stay "off".
+
+### Gufo card
+
+The card's model list is filled by itself with the models on disk that
+[Gufo](https://github.com/gufo-org/gufo) can open (built-in ones and `strix-halo` Loom packages). The
+choice is written to the `state_file` of the `gufo` section in the definitions, one argument per line,
+and `deploy/gufo-serve.sh` starts Gufo with it. Pick a model on the card before the first start. In the
+llama-swap config:
+
+```yaml
+models:
+  "qwen4-gufo":
+    proxy: "http://127.0.0.1:10010"
+    checkEndpoint: /v1/models
+    cmd: >
+      /path/to/repo/deploy/gufo-serve.sh /path/to/bin/gufo /path/to/model.args
+      --host 127.0.0.1 --port 10010 --served-model-name qwen4-gufo
+```
+
+To run it next to the main model, put both in one group with `swap: false, exclusive: true`, and the
+deep model in its own `exclusive: true` group.
 
 ## Versioning
 

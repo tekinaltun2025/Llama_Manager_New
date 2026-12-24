@@ -12,7 +12,7 @@ from app import auth
 from app.auth import AuthMiddleware
 from app.api import models, runner, chat, websockets, hardware, gguf, arena, studio, farm
 from app.services.process_manager import process_manager
-from app.services import idle, model_links, user_settings
+from app.services import idle, gufo_models, model_links, user_settings
 from app.services.websocket_manager import connection_manager
 from app.services.hardware_monitor import hardware_monitor # Bu dosyayı önceki projeden alacağız
 
@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI):
     if adopted:
         print(f"Devralınan süreçler: {', '.join(adopted)}")
     # Boşta durdurma döngüsü (ayar 0 iken bir şey yapmaz) ve ayarlıysa bir kez başlangıç düzeni
-    tasks = [asyncio.create_task(model_links.loop()), asyncio.create_task(idle.loop()), asyncio.create_task(farm.apply_startup_preset())]
+    tasks = [asyncio.create_task(model_links.loop()), asyncio.create_task(gufo_models.loop(farm.GUFO)), asyncio.create_task(idle.loop()), asyncio.create_task(farm.apply_startup_preset())]
 
     yield
 

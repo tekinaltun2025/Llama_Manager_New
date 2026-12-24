@@ -15,13 +15,19 @@
     "device": "/dev/accel/accel0",
     "flm": "/var/cache/lemonade/bin/flm/npu/flm"
   },
+  "gufo": {
+    "bin": "~/Documents/Model_Farm/gufo/gufo-v0.44.0-linux-x86_64/bin/gufo",
+    "state_file": "~/Documents/Model_Farm/gufo/model.args",
+    "dirs": ["~/Documents/Model_Farm/gufo"],
+    "loom_tag": "strix-halo"
+  },
   "items": [
     {"id": "qwen4", "type": "model",
      "name": {"en": "Main model", "tr": "Ana model"},
      "description": {"en": "Main AI for chat, code and image reading.", "tr": "Sohbet, kod ve görsel okuma için ana yapay zekâ."}},
-    {"id": "qwen4-gufo", "type": "model", "fixed_model": true,
+    {"id": "qwen4-gufo", "type": "model", "engine": "gufo",
      "name": {"en": "Fast main model (Gufo)", "tr": "Hızlı ana model (Gufo)"},
-     "description": {"en": "Qwen4 35B on the Gufo engine: much faster at code, cannot read images.", "tr": "Qwen4 35B, Gufo motoruyla: kodda çok daha hızlı, görsel okuyamaz."}},
+     "description": {"en": "Runs on the Gufo engine: much faster at code.", "tr": "Gufo motoruyla çalışır: kodda çok daha hızlı."}},
     {"id": "flash-next", "type": "model",
      "name": {"en": "Deep model", "tr": "Derin model"},
      "description": {"en": "Smarter but slower; for hard tasks.", "tr": "Daha akıllı ama yavaş; zor işler için."}},
@@ -43,7 +49,7 @@
      "name": {"en": "ComfyUI (image and video)", "tr": "ComfyUI (görsel ve video)"},
      "description": {"en": "Generates images, video and music.", "tr": "Resim, video ve müzik üretir."}}
   ],
-  "swap_partners": {"qwen4": ["qwen4-gufo", "flash-next"], "qwen4-gufo": ["qwen4", "flash-next"], "flash-next": ["qwen4", "qwen4-gufo"]},
+  "swap_partners": {"qwen4": ["flash-next"], "qwen4-gufo": ["flash-next"], "flash-next": ["qwen4", "qwen4-gufo"]},
   "presets": [
     {"id": "gunluk",
      "name": {"en": "Daily", "tr": "Günlük"},
@@ -51,7 +57,7 @@
      "steps": [["stop", "comfyui"], ["start", "qwen4"]]},
     {"id": "derin",
      "name": {"en": "Deep dive", "tr": "Derin inceleme"},
-     "note": {"en": "Deep model on; main model, image and video off", "tr": "Derin model açılır; ana model, görsel ve video kapanır"},
+     "note": {"en": "Deep model on; main and fast models, image and video off", "tr": "Derin model açılır; ana ve hızlı model, görsel ve video kapanır"},
      "steps": [["stop", "comfyui"], ["start", "flash-next"]]},
     {"id": "medya",
      "name": {"en": "Media mode", "tr": "Medya modu"},

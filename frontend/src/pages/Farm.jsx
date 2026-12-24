@@ -253,6 +253,8 @@ export default function Farm() {
         {data?.ogeler.map((o) => {
           const d = DURUM[o.durum] || DURUM.kapali;
           const acik = o.durum === 'acik' || o.durum === 'yukleniyor';
+          const gufo = 'hazirlanan' in o;
+          const modeller = (gufo ? data.gufo_modeller : o.tur === 'stt' ? data.stt_modeller : data.modeller) || [];
           return (
             <div key={o.id} className="rounded-xl border border-border bg-card p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
@@ -261,6 +263,12 @@ export default function Farm() {
                   <div className="text-xs text-muted-foreground">{o.aciklama}</div>
                   {o.runner_acik && <div className="text-xs text-amber-400">{t('farm.openInRunner')}{o.runner_port ? ` (${t('farm.port', { port: o.runner_port })})` : ''}</div>}
                   {o.hata && <div className="text-xs text-destructive">{o.hata}</div>}
+                  {o.hazirlanan && (
+                    <div className="flex items-center gap-1.5 text-xs text-amber-400">
+                      <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                      {t('farm.gufo.preparing', { name: o.hazirlanan })}
+                    </div>
+                  )}
                 </div>
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>
                   {t(d.etiket)}
@@ -269,19 +277,19 @@ export default function Farm() {
               {o.model && o.sabit && (
                 <div className="truncate text-sm" title={o.model}>{o.model.replace(/(-\d{5}-of-\d{5})?\.gguf$/, '')}</div>
               )}
-              {o.model && !o.sabit && (
+              {(o.model || gufo) && !o.sabit && (
                 <select
-                  disabled={busy !== null}
-                  value={o.model}
+                  disabled={busy !== null || !!o.hazirlanan}
+                  value={o.model || ''}
                   onChange={(e) => run(o.id, () => farmApi.setModel(o.id, e.target.value))}
                   className="w-full px-2 py-1.5 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
                 >
-                  {!(o.tur === 'stt' ? data.stt_modeller : data.modeller).some((m) => m.dosya === o.model) && (
-                    <option value={o.model} disabled>
-                      {t('farm.fileMissing', { name: o.model.replace(/(-\d{5}-of-\d{5})?\.(gguf|bin)$/, '') })}
+                  {!modeller.some((m) => m.dosya === o.model) && (
+                    <option value={o.model || ''} disabled>
+                      {!o.model ? t(modeller.length ? 'farm.gufo.pick' : 'farm.gufo.none') : t('farm.fileMissing', { name: o.model.replace(/(-\d{5}-of-\d{5})?\.(gguf|bin)$/, '') })}
                     </option>
                   )}
-                  {(o.tur === 'stt' ? data.stt_modeller : data.modeller).map((m) => (
+                  {modeller.map((m) => (
                     <option key={m.dosya} value={m.dosya}>{m.ad}</option>
                   ))}
                 </select>
