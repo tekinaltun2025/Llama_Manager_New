@@ -347,6 +347,7 @@ class ProcessManager:
             "--threads", str(params.n_threads),
             "--batch-size", str(params.n_batch),
             "--ubatch-size", str(params.n_ubatch),
+            "--metrics",  # Ana sayfanın token sayaçları
         ]
 
         if params.flash_attn:

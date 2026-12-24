@@ -62,7 +62,7 @@ def test_running_slice_in_memory_bar(npu):
     data = client_en.get("/api/farm/status").json()
     assert data["npu"]["durum"] == "acik"
     if data["bellek"].get("dilimler"):
-        assert {"ad": "NPU model", "gb": 5.1} in data["bellek"]["dilimler"]
+        assert {"id": "npu", "ad": "NPU model", "gb": 5.1} in data["bellek"]["dilimler"]
 
 
 def test_start_refused_when_memory_short(npu):

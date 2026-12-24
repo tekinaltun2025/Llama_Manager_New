@@ -31,6 +31,7 @@ veya CORS ayarı gerekmez.
 | `app/services/process_manager.py` | Orkestratör: portlar, komut kurma, süreç başlatma, günlük halka tamponu, devralma |
 | `app/services/hardware_monitor.py` | psutil + AMD sysfs/hwmon + `rocm-smi`/`nvidia-smi` yedekleri; UMA / VRAM ayrımı |
 | `app/services/gguf_metadata.py` | GGUF ikili başlığını doğrudan okur (llama.cpp çağırmaz) |
+| `app/services/usage.py` | Açık modellerin `/slots` ve `/metrics` uçlarını örnekler; anlık hız ve günlük toplamlar (`/api/usage`) |
 | `app/services/studio_manager.py` | Quantize/bench için iş kuyruğu ve alt süreç yönetimi |
 | `app/services/websocket_manager.py` | Kanal başına bağlantı kümeleri, JSON yayını |
 
@@ -88,8 +89,8 @@ olarak token düzeyinde benzerlik ve `faster` alanıyla `speedup` üretilir.
 
 ## Frontend
 
-React 18 + Vite + Tailwind + Zustand. Yollar: `/` (Çiftlik, `/farm` de), `/hub` (Hugging Face),
-`/inspector`, `/runner` (başlatma presetleri dahil; `/studio` buraya yönlenir), `/playground`, `/arena`, `/quantize`,
+React 18 + Vite + Tailwind + Zustand. Yollar: `/` (Ana sayfa), `/farm` (Çiftlik), `/hub` (Hugging Face),
+`/runner` (başlatma presetleri dahil; `/studio` buraya yönlenir), `/playground`, `/arena`, `/quantize`,
 `/settings`.
 
 | Dosya | Görev |

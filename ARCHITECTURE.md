@@ -22,7 +22,7 @@ and no proxy config.
 | `app/main.py` | App wiring, lifespan (start/stop telemetry), `/api/health`, `/api/config`, static SPA hosting |
 | `app/config.py` | `Settings` (pydantic-settings, `.env`), `_resolve_llama_bin()` GPU-first binary discovery |
 | `app/api/runner.py` | Load/unload/restart, command preview, logs, launch presets |
-| `app/api/gguf.py` | Local model listing, Hugging Face search, download jobs, metadata |
+| `app/api/gguf.py` | Local model listing, Hugging Face search, download jobs |
 | `app/api/chat.py` | SSE proxy to `/v1/chat/completions` of the target model's port |
 | `app/api/arena.py` | Parallel A/B run with token/s, latency, similarity |
 | `app/api/studio.py` | `llama-quantize` / `llama-bench` jobs, device + method lists |
@@ -31,6 +31,7 @@ and no proxy config.
 | `app/services/process_manager.py` | The orchestrator: ports, command building, spawn, log ring buffer, adoption |
 | `app/services/hardware_monitor.py` | psutil + AMD sysfs/hwmon + `rocm-smi`/`nvidia-smi` fallbacks; UMA vs VRAM |
 | `app/services/gguf_metadata.py` | Reads the GGUF binary header (no llama.cpp call) |
+| `app/services/usage.py` | Samples `/slots` and `/metrics` of open models; live speed and daily totals (`/api/usage`) |
 | `app/services/studio_manager.py` | Job queue and subprocess handling for quantize/bench |
 | `app/services/websocket_manager.py` | Per-channel connection sets, JSON broadcast |
 
@@ -88,7 +89,7 @@ similarity score and `speedup` with a `faster` field.
 
 ## Frontend
 
-React 18 + Vite + Tailwind + Zustand. Routes: `/` (Farm, also `/farm`), `/hub` (Hugging Face), `/inspector`,
+React 18 + Vite + Tailwind + Zustand. Routes: `/` (Home), `/farm`, `/hub` (Hugging Face),
 `/runner` (incl. launch presets; `/studio` redirects here), `/playground`, `/arena`, `/quantize`, `/settings`.
 
 | File | Role |

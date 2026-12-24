@@ -2,6 +2,22 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.17 — 2026-12-24
+
+### Added
+- **Home page** at `/`: CPU, GPU, temperature and RAM tiles, the memory bar, loaded models with their live
+  tokens per second, a 10-minute speed chart, a 14-day generated-token chart and the API address list.
+- `GET /api/usage`, fed every 2 seconds from each open model's own `/slots` and `/metrics`. Daily totals are
+  kept for 30 days in `backend/data/usage.json`. Models without token counters are marked as estimates (≈).
+- Runner Control models now start with `--metrics`.
+
+### Changed
+- The Farm page moved off `/` and stays at `/farm`. Memory slices in `/api/farm/status` now carry an `id`,
+  and each model keeps the same colour in the bar, the list and the charts.
+
+### Removed
+- The GGUF Inspector page and `GET /api/gguf/metadata/{file}`. `/inspector` redirects to Home.
+
 ## 1.0.16 — 2026-12-24
 
 ### Added

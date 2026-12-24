@@ -12,7 +12,7 @@ from app import auth
 from app.auth import AuthMiddleware
 from app.api import models, runner, chat, websockets, hardware, gguf, arena, studio, farm
 from app.services.process_manager import process_manager
-from app.services import idle, gufo_models, model_links, user_settings
+from app.services import idle, gufo_models, model_links, usage, user_settings
 from app.services.websocket_manager import connection_manager
 from app.services.hardware_monitor import hardware_monitor # Bu dosyayı önceki projeden alacağız
 
@@ -38,12 +38,13 @@ async def lifespan(app: FastAPI):
     if adopted:
         print(f"Devralınan süreçler: {', '.join(adopted)}")
     # Boşta durdurma döngüsü (ayar 0 iken bir şey yapmaz) ve ayarlıysa bir kez başlangıç düzeni
-    tasks = [asyncio.create_task(model_links.loop()), asyncio.create_task(gufo_models.loop(farm.GUFO)), asyncio.create_task(idle.loop()), asyncio.create_task(farm.apply_startup_preset())]
+    tasks = [asyncio.create_task(model_links.loop()), asyncio.create_task(gufo_models.loop(farm.GUFO)), asyncio.create_task(idle.loop()), asyncio.create_task(usage.loop()), asyncio.create_task(farm.apply_startup_preset())]
 
     yield
 
     for t in tasks:
         t.cancel()
+    usage.save()
     
     # systemd birimindeki modeller kapanışta durdurulmaz; yalnızca açık Durdur ile durur.
     print("Shutting down... Terminating model processes that are not in their own systemd unit.")
@@ -78,6 +79,7 @@ app.include_router(gguf.router)
 app.include_router(arena.router)
 app.include_router(studio.router)
 app.include_router(farm.router)
+app.include_router(usage.router)
 app.include_router(auth.router)
 
 @app.get("/api/health")

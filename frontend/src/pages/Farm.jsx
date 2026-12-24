@@ -1,10 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Play, Square, Loader2, AlertTriangle } from 'lucide-react';
+import { Play, Square, Loader2 } from 'lucide-react';
 import { farmApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import ConnectButton from '@/components/ConnectButton';
-
-const RENKLER = ['bg-secondary', 'bg-slate-500', 'bg-sky-500', 'bg-emerald-500', 'bg-amber-500', 'bg-violet-500', 'bg-rose-500', 'bg-teal-500'];
+import MemoryBar from '@/components/MemoryBar';
 
 const DURUM = {
   acik: { etiket: 'farm.state.acik', sinif: 'bg-emerald-500/15 text-emerald-400' },
@@ -181,13 +180,6 @@ export default function Farm() {
     setBusy(null);
   };
 
-  const mem = data?.bellek;
-  const yuzde = mem?.toplam_gb ? Math.round((mem.kullanilan_gb / mem.toplam_gb) * 100) : 0;
-  const yuksek = yuzde > 85;
-  const dilimler = mem?.dilimler || [];
-  const toplamDilim = dilimler.reduce((sum, d) => sum + d.gb, 0) || 1;
-  const renk = (d, i) => (d.ad === 'Boş' || d.ad === 'Free' ? RENKLER[0] : RENKLER[1 + (i % (RENKLER.length - 1))]);
-
   return (
     <div className="p-6 space-y-6 max-w-5xl mx-auto">
       <h1 className="text-2xl font-bold">{t('farm.title')}</h1>
@@ -199,38 +191,7 @@ export default function Farm() {
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">{data.tanim_hatasi}</div>
       )}
 
-      <div className="rounded-xl border border-border bg-card p-5 space-y-2">
-        <div className="flex justify-between text-sm">
-          <span className="text-muted-foreground">{t('farm.memory')}</span>
-          <span className="font-mono">
-            {t('farm.memLine', { used: mem?.kullanilan_gb ?? '–', total: mem?.toplam_gb ?? '–', pct: yuzde })}
-          </span>
-        </div>
-        <div className="flex h-4 rounded-full bg-secondary overflow-hidden">
-          {dilimler.map((d, i) => (
-            <div
-              key={d.ad}
-              title={`${d.ad} · ${d.gb} GB`}
-              className={renk(d, i)}
-              style={{ width: `${(d.gb / toplamDilim) * 100}%` }}
-            />
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          {dilimler.map((d, i) => (
-            <span key={d.ad} className="flex items-center gap-1.5">
-              <span className={`h-2.5 w-2.5 rounded-sm ${renk(d, i)}`} />
-              {d.ad} · {d.gb} GB
-            </span>
-          ))}
-        </div>
-        {yuksek && (
-          <div className="flex items-center gap-2 text-sm text-destructive">
-            <AlertTriangle className="h-4 w-4" />
-            {t('farm.memFull')}
-          </div>
-        )}
-      </div>
+      <MemoryBar memory={data?.bellek} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {data?.duzenler?.map((p) => (

@@ -358,6 +358,17 @@ async def _swap_running() -> dict:
         return {}
 
 
+async def _swap_proxies() -> Optional[dict]:
+    """Hazır modellerin kendi adresleri (id -> url); llama-swap yanıt vermezse None."""
+    try:
+        r = await _swap("GET", "/running", timeout=1.5)
+        r.raise_for_status()
+        return {m["model"]: m["proxy"].rstrip("/") for m in r.json().get("running", [])
+                if m.get("state") == "ready" and m.get("proxy")}
+    except Exception:
+        return None
+
+
 async def _unit(unit: str) -> tuple:
     """(ActiveState, MainPID)"""
     _, out = await _exec(*SYSTEMCTL, "show", "-p", "ActiveState", "-p", "MainPID", unit)
@@ -506,12 +517,15 @@ async def status():
     except Exception:
         bellek["bos_gb"] = None
     if None not in bellek.values():
-        acik = [(o["ad"], o["bellek_gb"]) for o in items if o["durum"] != "kapali" and o["bellek_gb"]]
-        acik += [(npu["ad"], npu["bellek_gb"])] if npu["bellek_gb"] else []
-        acik += [(r["ad"], r["bellek_gb"]) for r in runner if r["bellek_gb"]]
-        sistem = max(0, bellek["toplam_gb"] - bellek["bos_gb"] - sum(g for _, g in acik))
-        bellek["dilimler"] = [{"ad": a, "gb": round(g, 1)} for a, g in
-                              [(L("System and apps", "Sistem ve uygulamalar"), sistem)] + acik + [(L("Free", "Boş"), bellek["bos_gb"])]]
+        # yalnızca Runner'da açık olan kart, renk eşleşsin diye Runner kimliğiyle gider
+        acik = [(f"runner:{o['runner_id']}" if "runner_id" in o and o["id"] not in running else o["id"], o["ad"], o["bellek_gb"])
+                for o in items if o["durum"] != "kapali" and o["bellek_gb"]]
+        acik += [("npu", npu["ad"], npu["bellek_gb"])] if npu["bellek_gb"] else []
+        acik += [(f"runner:{r['id']}", r["ad"], r["bellek_gb"]) for r in runner if r["bellek_gb"]]
+        sistem = max(0, bellek["toplam_gb"] - bellek["bos_gb"] - sum(g for *_, g in acik))
+        bellek["dilimler"] = [{"id": i, "ad": a, "gb": round(g, 1)} for i, a, g in
+                              [("system", L("System and apps", "Sistem ve uygulamalar"), sistem)] + acik
+                              + [("free", L("Free", "Boş"), bellek["bos_gb"])]]
     return {"ogeler": items, "npu": npu, "runner": runner, "bellek": bellek, "modeller": _modeller(),
             "gufo_modeller": [{"dosya": m["dosya"], "ad": m["ad"]} for m in gufo_models.MODELLER],
             "duzenler": [{"ad": k, "baslik": L(*a), "not": L(*n)} for k, (a, n) in PRESET_ADLARI.items()],

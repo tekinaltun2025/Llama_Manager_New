@@ -475,7 +475,8 @@ def test_dilimler(monkeypatch):
     monkeypatch.setattr(farm.hardware_monitor, "get_all_metrics", metrics)
     monkeypatch.setattr(farm, "_bos_gb", lambda: 30.0)
     d = client.get("/api/farm/status").json()["bellek"]["dilimler"]
-    assert d == [{"ad": "Sistem ve uygulamalar", "gb": 30.0}, {"ad": "qwen4", "gb": 40.0}, {"ad": "Boş", "gb": 30.0}]
+    assert d == [{"id": "system", "ad": "Sistem ve uygulamalar", "gb": 30.0}, {"id": "qwen4", "ad": "qwen4", "gb": 40.0},
+                 {"id": "free", "ad": "Boş", "gb": 30.0}]
 
 
 def test_gpu_kib_smoke():
@@ -554,13 +555,13 @@ def test_runner_process_in_status(monkeypatch):
     assert ocr["durum"] == "acik" and ocr["bellek_gb"] == 2.5 and ocr["runner_acik"] is True
     assert ocr["runner_id"] == "PaddleOCR-VL-1.6-GGUF.gguf" and ocr["runner_port"] == 9001
     dil = d["bellek"]["dilimler"]
-    assert [x for x in dil if x["gb"] == 2.5] == [{"ad": "Belge okuma", "gb": 2.5}]  # tek dilim, kart adıyla
+    assert [x for x in dil if x["gb"] == 2.5] == [{"id": "runner:PaddleOCR-VL-1.6-GGUF.gguf", "ad": "Belge okuma", "gb": 2.5}]  # tek dilim, kart adıyla
     assert dil[0]["gb"] == 67.5  # 100 - 30 - 2.5
 
     _runner_proc(monkeypatch, name="baska-model.gguf")  # hiçbir kartla eşleşmeyen
     d = client.get("/api/farm/status").json()
     assert [r["ad"] for r in d["runner"]] == ["baska-model"]
-    assert {"ad": "baska-model", "gb": 2.5} in d["bellek"]["dilimler"]
+    assert {"id": "runner:baska-model.gguf", "ad": "baska-model", "gb": 2.5} in d["bellek"]["dilimler"]
 
 
 def test_runner_empty_and_stop(monkeypatch):

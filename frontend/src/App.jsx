@@ -6,9 +6,9 @@ import Playground from './pages/Playground';
 import Arena from './pages/Arena';
 import Settings from './pages/Settings';
 import GGUFHub from './pages/GGUFHub';
-import GGUFMetadataInspector from './pages/GGUFMetadataInspector';
 import Studio from './pages/Studio';
 import Farm from './pages/Farm';
+import Home from './pages/Home';
 import Login from './pages/Login';
 import NotFound from './pages/NotFound';
 import { authApi } from '@/lib/api';
@@ -56,7 +56,7 @@ function App() {
     <BrowserRouter>
       <Dashboard authRequired={auth.required} onLogout={logout}>
         <Routes>
-          <Route path="/" element={<Farm />} />
+          <Route path="/" element={<Home />} />
           <Route path="/farm" element={<Farm />} />
           <Route path="/runner" element={<RunnerControl />} />
           <Route path="/studio" element={<Navigate to="/runner" replace />} />
@@ -65,7 +65,7 @@ function App() {
           <Route path="/quantize" element={<Studio />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/hub" element={<GGUFHub />} />
-          <Route path="/inspector" element={<GGUFMetadataInspector />} />
+          <Route path="/inspector" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Dashboard>

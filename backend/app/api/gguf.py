@@ -13,7 +13,6 @@ from app.config import settings
 from app.services.gguf_metadata import read_gguf_metadata, detect_mmproj, detect_lora_adapters, is_listable_model
 from app.services.hf_downloader import hf_downloader, DownloadProgress
 from app.i18n import L
-from app.services.process_manager import _model_file
 
 router = APIRouter(prefix="/api/gguf", tags=["gguf"])
 
@@ -217,34 +216,3 @@ async def cancel_download(download_id: str):
     if not ok:
         raise HTTPException(status_code=404, detail=L("Download not found", "İndirme bulunamadı"))
     return {"status": "cancelled"}
-
-
-@router.get("/metadata/{filename}")
-async def get_gguf_metadata(filename: str):
-    """Read GGUF header metadata for a local file without loading tensors."""
-    file_path = _model_file(filename)
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail=L("Model file not found", "Model dosyası bulunamadı"))
-
-    try:
-        raw_meta = read_gguf_metadata(file_path)
-        mmproj = detect_mmproj(settings.MODELS_DIR, filename)
-        loras = detect_lora_adapters(settings.MODELS_DIR)
-        return {
-            "filename": filename,
-            "architecture": raw_meta.get("architecture", "unknown"),
-            "block_count": raw_meta.get("block_count", 0),
-            "context_length": raw_meta.get("context_length", 0),
-            "embedding_length": raw_meta.get("embedding_length", 0),
-            "vocab_size": raw_meta.get("vocab_size", 0),
-            "file_type": raw_meta.get("file_type", "unknown"),
-            "tensor_count": raw_meta.get("tensor_count", 0),
-            "kv_count": raw_meta.get("kv_count", 0),
-            "chat_template": raw_meta.get("chat_template"),
-            "rope_type": raw_meta.get("rope_type"),
-            "mmproj_path": mmproj,
-            "lora_adapters": loras,
-            "size_bytes": os.path.getsize(file_path),
-        }
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=L(f"Failed to read GGUF metadata: {str(exc)}", f"GGUF üst verisi okunamadı: {str(exc)}"))

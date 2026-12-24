@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { chatApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { usePoll } from '@/hooks/usePoll';
 
 async function copyText(text) {
   try {
@@ -38,13 +39,10 @@ export default function ApiAddresses() {
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    const load = () =>
-      chatApi.addresses().then((r) => { setRows(r.data); setFailed(false); }).catch(() => setFailed(true));
-    load();
-    const timer = setInterval(load, 5000);
-    return () => clearInterval(timer);
-  }, [lang]);
+  const load = () =>
+    chatApi.addresses().then((r) => { setRows(r.data); setFailed(false); }).catch(() => setFailed(true));
+  usePoll(load, 5000);
+  useEffect(() => { load(); }, [lang]); // adlar seçili dilde gelir
 
   return (
     <div className="space-y-3">

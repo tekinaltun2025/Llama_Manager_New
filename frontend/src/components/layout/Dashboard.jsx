@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Cpu,
-  FileText,
+  Home,
   MessageSquare,
   Layout,
   Settings,
@@ -21,8 +21,8 @@ import TerminalDrawer from './TerminalDrawer';
 import { useT } from '@/lib/i18n';
 
 const navigation = [
+  { name: 'nav.home', href: '/', icon: Home },
   { name: 'nav.ggufHub', href: '/hub', icon: Search },
-  { name: 'nav.inspector', href: '/inspector', icon: FileText },
   { name: 'nav.farm', href: '/farm', icon: Server },
   { name: 'nav.runner', href: '/runner', icon: Cpu },
   { name: 'nav.playground', href: '/playground', icon: MessageSquare },
@@ -100,10 +100,10 @@ export default function Dashboard({ children, authRequired, onLogout }) {
             >
               <Menu className="h-6 w-6" />
             </button>
-            <div className="flex-1 px-4 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-4 text-xs font-medium text-muted-foreground">
+            <div className="flex-1 min-w-0 px-2 sm:px-4 flex items-center justify-between gap-2 sm:gap-4">
+              <div className="flex items-center gap-2 sm:gap-4 text-xs font-medium text-muted-foreground">
                 <div className="flex items-center gap-1.5">
-                  <BarChart3 className="h-4 w-4" />
+                  <BarChart3 className="hidden h-4 w-4 sm:block" />
                   <span>CPU {hardware.cpu_percent}%</span>
                 </div>
                 <div className="border-l border-border h-4" />
@@ -143,7 +143,7 @@ export default function Dashboard({ children, authRequired, onLogout }) {
                     </button>
                   ))}
                 </div>
-                <button className="px-3 py-1.5 border rounded-md text-sm hover:bg-accent flex items-center gap-2 transition-colors">
+                <button className="hidden px-3 py-1.5 border rounded-md text-sm hover:bg-accent sm:flex items-center gap-2 transition-colors">
                   <Power className="h-4 w-4 text-emerald-400" />
                   <span className="hidden sm:inline">{t('dash.engineOnline')}</span>
                 </button>
@@ -189,7 +189,7 @@ function SidebarContent({ currentPath }) {
       </div>
       <nav className="flex-1 px-3 space-y-1">
         {navigation.map((item) => {
-          const isActive = currentPath === item.href || (item.href === '/farm' && currentPath === '/');
+          const isActive = currentPath === item.href;
           const Icon = item.icon;
           return (
             <Link

@@ -45,12 +45,16 @@ export const ggufApi = {
   listDownloads: () => api.get('/gguf/downloads'),
   pauseDownload: (downloadId) => api.post(`/gguf/downloads/${downloadId}/pause`),
   cancelDownload: (downloadId) => api.post(`/gguf/downloads/${downloadId}/cancel`),
-  getMetadata: (filename) => api.get(`/gguf/metadata/${filename}`),
 };
 
 // Hardware API
 export const hardwareApi = {
   metrics: () => api.get('/hardware/metrics'),
+};
+
+// Ana sayfa: anlık hız ve günlük token toplamları
+export const usageApi = {
+  get: () => api.get('/usage'),
 };
 
 // Çiftlik API

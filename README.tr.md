@@ -28,9 +28,9 @@ ne yapıyor? **llama manager** tam olarak bu katmandır — tek sayfada bütün 
 
 | Bölüm | Ne sunar |
 |---|---|
+| **Ana sayfa** | CPU/GPU/RAM kutucukları, bellek çubuğu, yüklü modeller ve anlık token/sn, hız ve günlük token grafikleri, API adresleri |
 | **Runner Control** | Herhangi bir `.gguf` dosyasını tüm bayraklarla başlat/durdur/yeniden başlat (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), başlatmadan önce komut önizlemesi, kayıtlı başlatma presetleri (uygula/kaydet/sil), her başlatmadan önce boş bellek denetimi. systemd varsa modeller ayrı `llama-runner-<port>` kullanıcı biriminde çalışır, panel yeniden başlasa da kapanmaz |
 | **GGUF Hub** | Yerel modelleri meta verileriyle listeler, Hugging Face'te arar, tek/parçalı GGUF indirir (ilerleme, duraklat, iptal) |
-| **GGUF Denetçisi** | Dosyanın ikili başlığını doğrudan okur: mimari, katman sayısı, bağlam, embedding, rope, tokenizer, Jinja sohbet şablonu |
 | **Playground** | Yüklü herhangi bir modelle (hazır Çiftlik/NPU modelleri dahil) akışlı sohbet (SSE), `reasoning_content` için açılır panel, istek başına örnekleme, düşünme aç/kapa |
 | **Arena** | Aynı istemi iki modele paralel gönderir — token/s, istem token/s, süre, yanıt benzerliği, hız farkı ve kazanan |
 | **Quantize & Bench** | `llama-quantize` ve `llama-bench` işleri arka planda, canlı çıktı, iptal, aygıt listesi |
@@ -135,7 +135,7 @@ Tüm uçlar `/api` altındadır. Etkileşimli doküman: `http://127.0.0.1:8001/d
 | `GET` | `/api/gguf/models` | Yerel GGUF dosyaları (+ meta veri) |
 | `POST` | `/api/gguf/hf/search` | Hugging Face'te GGUF deposu arar |
 | `POST` | `/api/gguf/download` | İndirme kuyruğu (duraklat/iptal) |
-| `GET` | `/api/gguf/metadata/{dosya}` | Başlık meta verisi + sohbet şablonu |
+| `GET` | `/api/usage` | Anlık token/sn, son 10 dakikanın hızı, günlük token ve istek toplamları |
 | `POST` | `/api/runner/load` | Modeli başlatır |
 | `POST` | `/api/runner/preview` | Komutu çalıştırmadan kurar |
 | `POST` | `/api/runner/unload/{model}`, `/restart/{model}` | Durdur / yeniden başlat |
