@@ -25,6 +25,7 @@ HF = "https://huggingface.co"
 LOOM_METIN = (None, "text-generation", "image-text-to-text")  # görsel/video üreten paketler Gufo'da çalışmaz
 AKIS_SAGLAYICI = "deepseek41"  # bu motorun modelleri bellekten büyüktür, uzmanları diskten akar
 AKIS_EK_GB = 24  # önbellek dışında ölçülen en yüksek kullanım (yoğun ağırlıklar, oturum, uzun metin tamponu)
+DSPARK_EK_GB = 5  # DSpark tahmincisinin ölçülen ek kullanımı
 _AGIRLIK = (".gguf", ".safetensors")
 _PARCA = re.compile(r"^(.*)-(\d{5})-of-(\d{5})\.gguf$")
 
@@ -48,9 +49,10 @@ def katalog_oku() -> dict:
     try:
         with open(_katalog_dosyasi(), encoding="utf-8") as f:
             d = json.load(f)
-        if not all(type(m["bayt"]) is int and type(m["taslak"]) in (int, type(None)) for m in d["yerlesik"]):
+        if not all(type(m["bayt"]) is int and type(m["taslak"]) in (int, type(None))
+                   and type(m.get("dspark")) in (int, type(None)) for m in d["yerlesik"]):
             raise ValueError
-        guncel = 0 <= d["zaman"] <= time.time() and all("akis" in m for m in d["yerlesik"])
+        guncel = 0 <= d["zaman"] <= time.time() and all("akis" in m and "dspark" in m for m in d["yerlesik"])
         return {"zaman": d["zaman"] if guncel else 0, "yerlesik": d["yerlesik"],
                 "loom": {p: _kilit_denetle(k) for p, k in d["loom"].items()}}
     except Exception:  # yok ya da bozuk
@@ -85,6 +87,7 @@ async def _yerlesik(ikili: str) -> list:
         if m["extensionStatus"] == "built-in" and "--model" in bayt and bayt.keys() & {
                 "--dflash-model", "--mtp-model", "--dspark-model", "--mmproj"}:
             sonuc.append({"bayt": bayt["--model"], "taslak": bayt.get("--dflash-model"),
+                          "dspark": bayt.get("--dspark-model"),
                           "akis": m.get("provider") == AKIS_SAGLAYICI})
     return sonuc
 
@@ -217,12 +220,14 @@ def listele(cfg: dict) -> list:
             continue
         if yol := modeller.get(m["bayt"]):
             taslak = modeller.get(m["taslak"], [])
+            dspark = modeller.get(m.get("dspark"), []) if m.get("akis") else []
             ad = os.path.basename(yol[0])
             ekle(ad, re.sub(r"(-\d{5}-of-\d{5})?\.gguf$", "", ad),
                  ["-m", yol[0], *(["--speculative", "dflash2", "--dflash-model", taslak[0]] if taslak else []),
-                  *(["--stream-experts", "--expert-cache-bytes", str(onbellek * 1024**3), "--speculative", "off",
+                  *(["--stream-experts", "--expert-cache-bytes", str(onbellek * 1024**3),
+                     "--speculative", *(["dspark", "--dspark-model", dspark[0]] if dspark else ["off"]),
                      "-j", "1", "--cache-ram-bytes", str(2 * 1024**3)] if m.get("akis") else [])],
-                 yol + taslak, yol, False)
+                 yol + taslak + dspark, yol, False)
     for paket, kilit in sorted(katalog["loom"].items()):
         yollar = [dosyalar.get((ad, boyut)) for ad, boyut, _ in kilit]
         if all(yollar):
@@ -277,7 +282,8 @@ def _deger(arg: list, *adlar: str):
 def akis_gb(arg: list):
     """Uzmanları diskten akıtan seçimin bellek gereksinimi (GB); dosya boyutu burada ölçü değildir. Akıtmıyorsa None."""
     onbellek = _deger(arg, "--expert-cache-bytes")
-    return int(onbellek) / 1024**3 + AKIS_EK_GB if onbellek else None
+    ek = AKIS_EK_GB + (DSPARK_EK_GB if "--dspark-model" in arg else 0)
+    return int(onbellek) / 1024**3 + ek if onbellek else None
 
 
 def secili_model(arg: list):
@@ -303,7 +309,7 @@ def secim_dosyalari(arg: list) -> list:
     """Seçili modelin ağırlık dosyaları (çok parçalıda ilk parça) ve taslağı. Loom paketi kurulu değilse OSError."""
     model = _deger(arg, "-m", "--model")
     if os.path.isabs(model):
-        taslak = _deger(arg, "--dflash-model")
+        taslak = _deger(arg, "--dflash-model", "--dspark-model")
         return [model] + ([taslak] if taslak else [])
     kayit = _kurulum(model)
     if not kayit:

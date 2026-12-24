@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.22** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.23** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Runner Control |
 |---|---|
@@ -200,6 +200,7 @@ DeepSeek V4.1 Flash (`UD-IQ2_XXS`, 300 GB) is larger than memory: Gufo streams i
 through a cache of `stream_cache_gb` (in the `gufo` section; without it the model is not listed). Plan for the
 cache plus 24 GB. `deploy/gufo-serve.sh` stops Gufo when free memory falls below `GUFO_MIN_FREE_GB` (12),
 because GPU memory is not covered by a service's `MemoryMax`.
+The DeepSeek DSpark drafter file is used when it is found in `gufo.dirs`; plan for 5 GB more.
 
 ## Versioning
 

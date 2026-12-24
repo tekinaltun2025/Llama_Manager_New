@@ -20,7 +20,7 @@
     "state_file": "~/Documents/Model_Farm/gufo/model.args",
     "dirs": ["~/Documents/Model_Farm/gufo", "~/Downloads"],
     "loom_tag": "strix-halo",
-    "stream_cache_gb": 64
+    "stream_cache_gb": 72
   },
   "items": [
     {"id": "qwen4", "type": "model",

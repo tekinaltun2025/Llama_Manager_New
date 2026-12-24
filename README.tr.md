@@ -173,6 +173,7 @@ DeepSeek V4.1 Flash (`UD-IQ2_XXS`, 300 GB) belleğe sığmaz: Gufo uzmanları SS
 `stream_cache_gb` boyutunda bir önbellekten akıtır (alan yoksa model listelenmez). Önbellek + 24 GB bellek
 ayır. Boş bellek `GUFO_MIN_FREE_GB` (12) altına inerse `deploy/gufo-serve.sh` Gufo'yu kapatır; çünkü ekran
 kartı belleği servisin `MemoryMax` sınırına sayılmaz.
+DeepSeek'in DSpark tahminci dosyası `gufo.dirs` içinde bulunursa kullanılır; 5 GB daha ayır.
 
 ## Notlar ve sınırlar
 

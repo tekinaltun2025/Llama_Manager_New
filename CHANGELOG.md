@@ -2,6 +2,14 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.23 — 2026-12-25
+
+### Changed
+- DeepSeek V4.1 Flash now starts with its DSpark drafter when the drafter file is on disk. An existing selection
+  is not rewritten: pick another model on the card, then DeepSeek again.
+- The default expert cache (`stream_cache_gb`) is 72 GB instead of 64 GB.
+- The memory check counts the drafter (5 GB more).
+
 ## 1.0.22 — 2026-12-24
 
 ### Added
