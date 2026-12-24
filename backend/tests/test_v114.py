@@ -146,10 +146,10 @@ def test_catalog_refresh_filters_and_keeps_old_on_failure(gufo, monkeypatch):
     monkeypatch.setattr(g, "_istemci", lambda: httpx.AsyncClient(base_url=g.HF, transport=httpx.MockTransport(yanit)))
     monkeypatch.setattr(g, "_yerlesik", yerlesik)
     os.makedirs(os.path.dirname(g._katalog_dosyasi()))
-    g._yaz(g._katalog_dosyasi(), json.dumps({"zaman": 1, "yerlesik": [{"bayt": 7, "taslak": None}],
+    g._yaz(g._katalog_dosyasi(), json.dumps({"zaman": 1, "yerlesik": [{"bayt": 7, "taslak": None, "akis": False}],
                                              "loom": {"loom-fun/b": [["b.gguf", 1, S]], "loom-fun/silinen": [["c.gguf", 1, S]]}}))
     asyncio.run(g.katalog_yenile(gufo))
-    assert g.katalog_oku() == {"zaman": 1, "yerlesik": [{"bayt": 7, "taslak": None}],
+    assert g.katalog_oku() == {"zaman": 1, "yerlesik": [{"bayt": 7, "taslak": None, "akis": False}],
                                "loom": {"loom-fun/a": [["w.gguf", 5, S]], "loom-fun/b": [["b.gguf", 1, S]]}}
 
 
@@ -219,7 +219,7 @@ def test_broken_state_and_cache_files_ignored(gufo):
     with open(gufo["state_file"], "wb") as f:
         f.write(b"-m\n/\xff.gguf\n")
     assert farm._slot_model("qwen4-gufo") is None
-    saglam = {"zaman": 5, "yerlesik": [{"bayt": 7, "taslak": None}], "loom": {"p": [["a", 1, S]]}}
+    saglam = {"zaman": 5, "yerlesik": [{"bayt": 7, "taslak": None, "akis": False}], "loom": {"p": [["a", 1, S]]}}
     _katalog()
     for d, bos in ((saglam, False), ({**saglam, "zaman": "x"}, True), ({**saglam, "yerlesik": [{"bayt": 7}]}, True),
                    ({**saglam, "loom": {"p": [["a", 1]]}}, True), ({**saglam, "loom": []}, True)):

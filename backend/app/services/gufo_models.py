@@ -23,6 +23,8 @@ KATALOG_OMRU = 24 * 3600
 KATALOG_DENEME = 3600  # yenilenemeyen katalog bu aralıkla yeniden denenir
 HF = "https://huggingface.co"
 LOOM_METIN = (None, "text-generation", "image-text-to-text")  # görsel/video üreten paketler Gufo'da çalışmaz
+AKIS_SAGLAYICI = "deepseek41"  # bu motorun modelleri bellekten büyüktür, uzmanları diskten akar
+AKIS_EK_GB = 24  # önbellek dışında ölçülen en yüksek kullanım (yoğun ağırlıklar, oturum, uzun metin tamponu)
 _AGIRLIK = (".gguf", ".safetensors")
 _PARCA = re.compile(r"^(.*)-(\d{5})-of-(\d{5})\.gguf$")
 
@@ -48,7 +50,8 @@ def katalog_oku() -> dict:
             d = json.load(f)
         if not all(type(m["bayt"]) is int and type(m["taslak"]) in (int, type(None)) for m in d["yerlesik"]):
             raise ValueError
-        return {"zaman": d["zaman"] if 0 <= d["zaman"] <= time.time() else 0, "yerlesik": d["yerlesik"],
+        guncel = 0 <= d["zaman"] <= time.time() and all("akis" in m for m in d["yerlesik"])
+        return {"zaman": d["zaman"] if guncel else 0, "yerlesik": d["yerlesik"],
                 "loom": {p: _kilit_denetle(k) for p, k in d["loom"].items()}}
     except Exception:  # yok ya da bozuk
         return {"zaman": 0, "yerlesik": [], "loom": {}}
@@ -81,7 +84,8 @@ async def _yerlesik(ikili: str) -> list:
         # Taslak ya da görsel dosyası tanımlayanlar sohbet modelidir (ses, görsel üretme ve gömme modellerinde yok)
         if m["extensionStatus"] == "built-in" and "--model" in bayt and bayt.keys() & {
                 "--dflash-model", "--mtp-model", "--dspark-model", "--mmproj"}:
-            sonuc.append({"bayt": bayt["--model"], "taslak": bayt.get("--dflash-model")})
+            sonuc.append({"bayt": bayt["--model"], "taslak": bayt.get("--dflash-model"),
+                          "akis": m.get("provider") == AKIS_SAGLAYICI})
     return sonuc
 
 
@@ -202,16 +206,22 @@ def listele(cfg: dict) -> list:
     def ekle(dosya, ad, arg, yollar, ana, loom):
         if any(m["dosya"] == dosya for m in liste):
             return  # seçim dosya adıyla yapılır: aynı adlı ikinci model ayırt edilemez
-        if kullanilan.isdisjoint(yollar) and sum(map(os.path.getsize, yollar)) * memory.BAGLAM_PAYI / 1024**3 <= sinir:
+        if kullanilan.isdisjoint(yollar) and (
+                akis_gb(arg) or sum(map(os.path.getsize, yollar)) * memory.BAGLAM_PAYI / 1024**3) <= sinir:
             kullanilan.update(ana)
             liste.append({"dosya": dosya, "ad": ad, "arg": arg, "dosyalar": yollar, "loom": loom})
 
+    onbellek = cfg.get("stream_cache_gb")
     for m in katalog["yerlesik"]:
+        if m.get("akis") and not onbellek:
+            continue
         if yol := modeller.get(m["bayt"]):
             taslak = modeller.get(m["taslak"], [])
             ad = os.path.basename(yol[0])
             ekle(ad, re.sub(r"(-\d{5}-of-\d{5})?\.gguf$", "", ad),
-                 ["-m", yol[0], *(["--speculative", "dflash2", "--dflash-model", taslak[0]] if taslak else [])],
+                 ["-m", yol[0], *(["--speculative", "dflash2", "--dflash-model", taslak[0]] if taslak else []),
+                  *(["--stream-experts", "--expert-cache-bytes", str(onbellek * 1024**3), "--speculative", "off",
+                     "-j", "1", "--cache-ram-bytes", str(2 * 1024**3)] if m.get("akis") else [])],
                  yol + taslak, yol, False)
     for paket, kilit in sorted(katalog["loom"].items()):
         yollar = [dosyalar.get((ad, boyut)) for ad, boyut, _ in kilit]
@@ -262,6 +272,12 @@ def secim_yaz(durum: str, arg: list):
 
 def _deger(arg: list, *adlar: str):
     return next((b for a, b in zip(arg, arg[1:]) if a in adlar), None)
+
+
+def akis_gb(arg: list):
+    """Uzmanları diskten akıtan seçimin bellek gereksinimi (GB); dosya boyutu burada ölçü değildir. Akıtmıyorsa None."""
+    onbellek = _deger(arg, "--expert-cache-bytes")
+    return int(onbellek) / 1024**3 + AKIS_EK_GB if onbellek else None
 
 
 def secili_model(arg: list):

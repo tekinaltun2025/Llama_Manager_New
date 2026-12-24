@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.19** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.20** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Runner Control |
 |---|---|
@@ -195,6 +195,11 @@ models:
 
 To run it next to the main model, put both in one group with `swap: false, exclusive: true`, and the
 deep model in its own `exclusive: true` group.
+
+DeepSeek V4.1 Flash (`UD-IQ2_XXS`, 300 GB) is larger than memory: Gufo streams its experts from the SSD
+through a cache of `stream_cache_gb` (in the `gufo` section; without it the model is not listed). Plan for the
+cache plus 24 GB. `deploy/gufo-serve.sh` stops Gufo when free memory falls below `GUFO_MIN_FREE_GB` (12),
+because GPU memory is not covered by a service's `MemoryMax`.
 
 ## Versioning
 

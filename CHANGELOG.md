@@ -2,6 +2,14 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.20 — 2026-12-24
+
+### Added
+- DeepSeek V4.1 Flash on the Gufo card: larger than memory, so its experts are streamed from the SSD through a
+  fixed cache (`stream_cache_gb` in the definitions). Memory checks use the cache size, not the file size.
+- `deploy/gufo-serve.sh` stops Gufo when free memory stays below `GUFO_MIN_FREE_GB` (default 12 GB), so a second
+  model cannot freeze the desktop.
+
 ## 1.0.19 — 2026-12-24
 
 ### Changed

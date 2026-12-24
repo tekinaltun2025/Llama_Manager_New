@@ -73,6 +73,8 @@ def _denetle(d: dict):
         gerek(isinstance(gufo.get("dirs"), list), "gufo.dirs must be a list")
         for x in gufo["dirs"]:
             metin(x, "gufo.dirs[]")
+        onbellek = gufo.get("stream_cache_gb", 1)
+        gerek(type(onbellek) is int and onbellek > 0, "gufo.stream_cache_gb must be a positive integer")
     items = d.get("items")
     gerek(isinstance(items, list) and items, "items must be a non-empty list")
     turler = {}
@@ -257,7 +259,14 @@ def _gerekli_gb(id_: str) -> float:
         if id_ == GUFO_ID:
             raise HTTPException(status_code=400, detail=L("Pick a model on the card first.", "Önce karttan bir model seç."))
         raise HTTPException(status_code=400, detail=L("Farm config file could not be read.", "Çiftlik ayar dosyası okunamadı."))
+    if id_ == GUFO_ID:
+        return _gufo_gb(gufo_models.secim_oku(GUFO["state_file"]))
     return _dosya_gb(dosyalar)
+
+
+def _gufo_gb(arg: list) -> float:
+    dosya = _dosya_gb(gufo_models.secim_dosyalari(arg))  # eksik dosya burada yakalanır
+    return gufo_models.akis_gb(arg) or dosya
 
 
 def _dosya_gb(dosyalar: list) -> float:
@@ -989,7 +998,7 @@ async def _gufo_sec(arg: list):
     acik = GUFO_ID in _loading or GUFO_ID in running
     if acik:
         kendi = (await _item_status(GUFO_ID, running))["bellek_gb"] or 0
-        memory.kontrol(_dosya_gb(gufo_models.secim_dosyalari(arg)), _bos_gb() + kendi)
+        memory.kontrol(_gufo_gb(arg), _bos_gb() + kendi)
     try:
         gufo_models.secim_yaz(GUFO["state_file"], arg)
     except OSError:

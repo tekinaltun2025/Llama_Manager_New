@@ -169,6 +169,11 @@ models:
 Ana modelle birlikte açık kalması için ikisini `swap: false, exclusive: true` olan tek gruba, derin modeli
 kendi `exclusive: true` grubuna koyun.
 
+DeepSeek V4.1 Flash (`UD-IQ2_XXS`, 300 GB) belleğe sığmaz: Gufo uzmanları SSD'den, `gufo` bölümündeki
+`stream_cache_gb` boyutunda bir önbellekten akıtır (alan yoksa model listelenmez). Önbellek + 24 GB bellek
+ayır. Boş bellek `GUFO_MIN_FREE_GB` (12) altına inerse `deploy/gufo-serve.sh` Gufo'yu kapatır; çünkü ekran
+kartı belleği servisin `MemoryMax` sınırına sayılmaz.
+
 ## Notlar ve sınırlar
 
 - **Düşünen modeller** (Qwen3.x, DeepSeek-R1 damıtmaları…): yanıt `content` yerine
