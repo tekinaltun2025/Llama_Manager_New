@@ -164,13 +164,18 @@ async def _sample_model(client, id_: str, proxy: str, now: float):
         else:
             istek += not same
     busy = [s for s in slots.values() if s[3]]
-    m["durum"] = "uretiyor" if any(s[1] > 0 for s in busy) else "okuyor" if busy else "bosta"
+    onceki, m["durum"] = m["durum"], "uretiyor" if any(s[1] > 0 for s in busy) else "okuyor" if busy else "bosta"
     if not busy and not uretilen:
         m["rates"].clear()
         m["hiz"] = 0.0
     elif m["t"] is not None and now > m["t"]:
-        m["rates"].append(uretilen / (now - m["t"]))
-        m["hiz"] = round(sum(m["rates"]) / len(m["rates"]), 1)
+        rate = uretilen / (now - m["t"])
+        if onceki == m["durum"] == "uretiyor":
+            m["rates"].append(rate)
+        elif m["durum"] == "okuyor":
+            m["rates"].clear()
+        # üretimin aralık ortasında başladığı ya da bittiği örnek düşük çıkar: yalnızca tam aralık yoksa gösterilir
+        m["hiz"] = round(sum(m["rates"]) / len(m["rates"]) if m["rates"] else rate, 1)
     m["slots"], m["t"] = slots, now
     # /metrics varsa token toplamı sayaçtan gelir: iki kaynak birden sayılmaz
     if m["no_metrics"]:

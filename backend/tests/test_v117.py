@@ -158,3 +158,12 @@ def test_reopened_model_counts_from_zero(monkeypatch):
     monkeypatch.setattr(farm, "_swap_proxies", open_)
     f.step(4, counters=(500, 900))
     assert (f.today()["prompt"], f.today()["uretilen"]) == (500, 900)
+
+
+def test_partial_intervals_do_not_lower_speed(monkeypatch):
+    f = Fake(monkeypatch)
+    f.step(-2)
+    assert f.step(0, task=2, busy=True, decoded=46)["hiz"] == 23.0  # tam aralık yok: geçici değer
+    assert f.step(2, decoded=279)["hiz"] == 116.5
+    assert f.step(4, decoded=0, busy=False)["hiz"] in (0.0, 116.5)
+    assert f.step(6)["hiz"] == 0

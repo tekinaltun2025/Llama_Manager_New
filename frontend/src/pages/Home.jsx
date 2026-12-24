@@ -33,7 +33,7 @@ function Resources() {
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t('home.resources')}</h2>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
         <Tile label="CPU" value={show(hw.cpu_percent, '%')} fill={hw.cpu_percent} />
         <Tile label="GPU" value={show(hw.gpu_util, '%')} fill={hw.gpu_util} hint={hw.gpu_name} />
         <Tile label={t('home.gpuTemp')} value={show(hw.gpu_temp, '°C')} fill={hw.gpu_temp} />

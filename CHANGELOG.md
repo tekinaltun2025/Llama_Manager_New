@@ -2,6 +2,13 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.18 — 2026-12-24
+
+### Fixed
+- Live tokens per second read too low on short answers: samples in which generation started or stopped
+  partway no longer pull the average down.
+- System resource tiles on Home share one row on wide screens.
+
 ## 1.0.17 — 2026-12-24
 
 ### Added
