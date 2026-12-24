@@ -41,6 +41,7 @@ def test_streamed_model_listed_by_cache_size(buyuk):
 def test_streamed_model_memory_check(buyuk, calls, monkeypatch):  # noqa: F811
     _, cfg = buyuk
     g.MODELLER[:] = g.listele(cfg)
+    monkeypatch.setattr(farm, "_bos_gb", lambda: 119.0)  # makinenin gerçek belleği sonucu değiştirmez
     assert client.post("/api/farm/Default/model", json={"dosya": "DS.gguf"}).status_code == 200
     assert farm._gerekli_gb("Default") == 64 + g.AKIS_EK_GB
 

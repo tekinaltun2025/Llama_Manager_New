@@ -102,7 +102,8 @@ def test_api_shape(monkeypatch):
     f.step(-4, task=1, busy=True)
     f.step(-2, decoded=20)
     d = client.get("/api/usage", headers={"X-Lang": "en"}).json()
-    assert d["canli"] == [{"id": "qwen4", "ad": "Main model", "hiz": 10.0, "durum": "uretiyor", "yaklasik": True}]
+    assert d["canli"] == [{"id": "qwen4", "ad": "Main model", "hiz": 10.0, "durum": "uretiyor", "yaklasik": True,
+                           "en_yuksek": 10.0}]
     assert d["seri"][-1]["h"] == {"qwen4": 10.0}
     assert len(d["gunler"]) == 14 and d["gunler"][-1]["modeller"]["qwen4"]["uretilen"] == 20
     assert d["adlar"] == {"qwen4": "Main model"}

@@ -105,12 +105,13 @@ function LoadedModels({ farm, usage }) {
                   </div>
                   {r.dosya && <div className="truncate text-xs text-muted-foreground" title={r.dosya}>{r.dosya}</div>}
                 </div>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                <div className="grid grid-cols-3 gap-x-2 gap-y-3">
                   <Stat label={t('farm.memory')}>{r.gb != null ? `${num(r.gb, lang)} GB` : '–'}</Stat>
                   <Stat label={t('home.tps')}>{m?.hiz != null ? num(m.hiz, lang) : '–'}</Stat>
+                  <Stat label={t('home.tpsPeak')}>{m?.en_yuksek ? num(m.en_yuksek, lang) : '–'}</Stat>
                   <Stat label={t('home.state')}>
                     {r.loading || m?.durum ? (
-                      <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${r.loading ? DURUM.okuyor : DURUM[m.durum] || 'bg-secondary text-muted-foreground'}`}>
+                      <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${r.loading ? DURUM.okuyor : DURUM[m.durum] || 'bg-secondary text-muted-foreground'}`}>
                         {t(r.loading ? 'farm.state.yukleniyor' : `home.state.${m.durum}`)}
                       </span>
                     ) : '–'}

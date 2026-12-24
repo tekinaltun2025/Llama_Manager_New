@@ -29,12 +29,14 @@ SAVE_EVERY = 30
 WINDOW = 600  # saniye: hız grafiği
 KEEP_DAYS = 30
 SHOW_DAYS = 14
+GEC = 0.2  # saniye: daha geç gelen örnekte hız olduğundan yüksek çıkabilir, rekor sayılmaz
 FIELDS = ("prompt", "uretilen", "istek")
 
 
 def reset():
-    global _days, _models, _counters, _swap, _series, _dirty, _saved_at
+    global _days, _peaks, _models, _counters, _swap, _series, _dirty, _saved_at
     _days = {}  # gün -> id -> {prompt, uretilen, istek, yaklasik}
+    _peaks = {}  # "id|model dosyası" -> görülen en yüksek hız
     _models = {}  # id -> açık modelin son örneği (model kapanınca silinir)
     _counters = {}  # id -> [prompt, üretilen] /metrics tabanı (model kapansa da durur)
     _swap = {}  # llama-swap /running yanıt vermezse son bilinen adresler
@@ -55,9 +57,24 @@ def _prune(now: float):
         del _days[d]
 
 
+def _peaks_file() -> str:
+    return os.path.join(os.path.dirname(FILE), "peak_speeds.json")
+
+
+def _write(path: str, data: dict):
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(path + ".tmp", path)
+
+
 def load(now: float = None):
     """Dosya yoksa ya da bozuksa boş başlar."""
-    global _days
+    global _days, _peaks
+    try:
+        with open(_peaks_file(), encoding="utf-8") as f:
+            _peaks = {k: float(v) for k, v in json.load(f).items() if 0 < float(v) < float("inf")}
+    except Exception:
+        _peaks = {}
     try:
         with open(FILE, encoding="utf-8") as f:
             _days = {d: {i: {**{k: int(v[k]) for k in FIELDS}, "yaklasik": bool(v["yaklasik"])}
@@ -76,9 +93,8 @@ def save(now: float = None):
     _saved_at = time.monotonic()
     try:
         os.makedirs(os.path.dirname(FILE), exist_ok=True)
-        with open(FILE + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(_days, f)
-        os.replace(FILE + ".tmp", FILE)
+        _write(FILE, _days)
+        _write(_peaks_file(), _peaks)
         _dirty = False
     except OSError as e:
         print(f"Usage data could not be saved: {e}")
@@ -128,13 +144,16 @@ def _counter(r):
         return None
 
 
-async def _sample_model(client, id_: str, proxy: str, now: float):
+async def _sample_model(client, id_: str, proxy: str, now: float, start: float):
+    global _dirty
     m = _models.get(id_)
     if not m or m["proxy"] != proxy:
         m = _models[id_] = {"proxy": proxy, "slots": None, "t": None, "rates": deque(maxlen=3),
-                            "hiz": None, "durum": None, "no_metrics": False}
+                            "hiz": None, "durum": None, "no_metrics": False,
+                            "rekor": f"{id_}|{farm._slot_model(id_)}"}
     urls = [f"{proxy}/slots"] + ([] if m["no_metrics"] else [f"{proxy}/metrics"])
     res = await asyncio.gather(*(_get(client, u) for u in urls))
+    late = time.monotonic() - start > GEC
 
     metrics = res[1] if len(res) > 1 else None
     if metrics is not None and metrics.status_code in (404, 501):
@@ -176,6 +195,11 @@ async def _sample_model(client, id_: str, proxy: str, now: float):
             m["rates"].clear()
         # üretimin aralık ortasında başladığı ya da bittiği örnek düşük çıkar: yalnızca tam aralık yoksa gösterilir
         m["hiz"] = round(sum(m["rates"]) / len(m["rates"]) if m["rates"] else rate, 1)
+        if late:
+            m["rates"].clear()  # şişmiş olabilen hız sonraki ortalamalara da girmez
+        elif m["hiz"] > _peaks.get(m["rekor"], 0):
+            _peaks[m["rekor"]] = m["hiz"]
+            _dirty = True
     m["slots"], m["t"] = slots, now
     # /metrics varsa token toplamı sayaçtan gelir: iki kaynak birden sayılmaz
     if m["no_metrics"]:
@@ -186,7 +210,7 @@ async def _sample_model(client, id_: str, proxy: str, now: float):
 
 async def sample(client, now: float = None):
     global _swap
-    now = now or time.time()
+    now, start = now or time.time(), time.monotonic()
     swap = await farm._swap_proxies()
     if swap is not None:
         _swap = swap
@@ -199,7 +223,7 @@ async def sample(client, now: float = None):
         del _models[id_]
         if id_ in _counters:
             _counters[id_] = [0, 0]  # kapandığı görüldü: yeni süreç sıfırdan sayar
-    for r in await asyncio.gather(*(_sample_model(client, i, u, now) for i, u in targets.items()),
+    for r in await asyncio.gather(*(_sample_model(client, i, u, now, start) for i, u in targets.items()),
                                   return_exceptions=True):
         if isinstance(r, Exception):
             print(f"Usage sample failed: {r}")
@@ -240,7 +264,8 @@ async def usage():
     ids = set(_models).union(*(p["h"] for p in series), *(_days.get(d, {}) for d in days))
     return {
         "simdi": now,
-        "canli": [{"id": i, "ad": _name(i), "hiz": m["hiz"], "durum": m["durum"], "yaklasik": m["no_metrics"]}
+        "canli": [{"id": i, "ad": _name(i), "hiz": m["hiz"], "durum": m["durum"], "yaklasik": m["no_metrics"],
+                   "en_yuksek": _peaks.get(m["rekor"])}
                   for i, m in _models.items()],
         "seri": series,
         "gunler": [{"gun": d, "modeller": _days.get(d, {})} for d in days],

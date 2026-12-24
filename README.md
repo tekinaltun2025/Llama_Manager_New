@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.21** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.22** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Runner Control |
 |---|---|
@@ -39,7 +39,7 @@ page for the whole box, no Ollama, no re-packaging of inference.
 | Area | What you get |
 |---|---|
 | **Languages** | English (default) and Turkish; `EN \| TR` switch in the top bar, remembered per browser. The API follows the `X-Lang` header |
-| **Home** | CPU/GPU/RAM tiles, memory bar, loaded models with live tokens/s, speed and daily token charts, API addresses |
+| **Home** | CPU/GPU/RAM tiles, memory bar, loaded models with live and peak tokens/s, speed and daily token charts, API addresses |
 | **Farm** | One page for a whole local "model farm": start/stop cards for llama-swap models, speech (STT/TTS) and ComfyUI services, a per-card model picker, a stacked memory bar showing what holds the RAM, a free-memory check before every start, and one-click layouts (daily, deep review, media, stop all). Models started in Runner Control show up on their card and can be stopped from there |
 | **Runner Control** | Start/stop/restart any `.gguf` with full flag control (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), command preview before launch, saved launch presets (apply/save/delete), a free-memory check before every start. With systemd, models run as separate `llama-runner-<port>` user units and survive a panel restart |
 | **GGUF Hub** | Browse local models with metadata, see the most-downloaded GGUF repos on Hugging Face or search by name (with direct links), download single or sharded GGUF with progress/pause/cancel |
@@ -148,7 +148,7 @@ All endpoints are under `/api`. Interactive docs: `http://127.0.0.1:8001/docs`.
 | `GET` | `/api/gguf/models` | Local GGUF files (+ metadata) |
 | `POST` | `/api/gguf/hf/search` | Search Hugging Face for GGUF repos |
 | `POST` | `/api/gguf/download` | Queue a download (pause/cancel available) |
-| `GET` | `/api/usage` | Live tokens/s, 10-minute speed series, daily token and request totals |
+| `GET` | `/api/usage` | Live and peak tokens/s, 10-minute speed series, daily token and request totals |
 | `GET` | `/api/farm/status` | Farm cards, running models, memory slices |
 | `POST` | `/api/farm/{id}/start`, `/stop`, `/model` | Start / stop a card, pick its model |
 | `POST` | `/api/farm/preset/{name}` | Apply a one-click layout |

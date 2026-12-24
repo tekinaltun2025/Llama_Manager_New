@@ -293,6 +293,7 @@ export default {
   "home.noModels": "Yüklü model yok.",
   "home.openFarm": "Çiftliği aç",
   "home.tps": "token/sn",
+  "home.tpsPeak": "En yüksek token/sn",
   "home.state": "Durum",
   "home.state.uretiyor": "Üretiyor",
   "home.state.okuyor": "Soru okuyor",

@@ -2,6 +2,12 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.22 — 2026-12-24
+
+### Added
+- Home shows the peak tokens per second of each loaded model. It is kept per card and model file, and survives
+  restarts.
+
 ## 1.0.21 — 2026-12-24
 
 ### Changed
