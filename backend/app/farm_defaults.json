@@ -18,7 +18,7 @@
   "gufo": {
     "bin": "~/Documents/Model_Farm/gufo/gufo-v0.44.0-linux-x86_64/bin/gufo",
     "state_file": "~/Documents/Model_Farm/gufo/model.args",
-    "dirs": ["~/Documents/Model_Farm/gufo"],
+    "dirs": ["~/Documents/Model_Farm/gufo", "~/Downloads"],
     "loom_tag": "strix-halo"
   },
   "items": [

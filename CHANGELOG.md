@@ -2,6 +2,12 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.15 — 2026-12-24
+
+### Changed
+- The Gufo card's model list also looks in `~/Downloads`, so models downloaded with the browser show up
+  there without being moved.
+
 ## 1.0.14 — 2026-12-24
 
 ### Added
