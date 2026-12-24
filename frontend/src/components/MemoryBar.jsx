@@ -29,7 +29,7 @@ export default function MemoryBar({ memory }) {
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         {dilimler.map((d) => (
-          <span key={d.id} className="flex items-center gap-1.5">
+          <span key={d.id} className="flex items-center gap-1.5" style={d.id === 'system' ? { color: colorFor(d.id) } : undefined}>
             <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: colorFor(d.id) }} />
             {d.ad} · {gb(d.gb)} GB
           </span>

@@ -2,6 +2,11 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.19 — 2026-12-24
+
+### Changed
+- "System and apps" is light blue in the memory bar, and so is its label.
+
 ## 1.0.18 — 2026-12-24
 
 ### Fixed

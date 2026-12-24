@@ -4,7 +4,7 @@ const SABIT = ['qwen4', 'qwen4-gufo', 'flash-next', 'ocr'];
 const NPU = PALET[4]; // NPU modeli grafikte yok: rengi Runner modelleriyle ortak
 
 export function colorFor(id) {
-  if (id === 'system') return '#64748b';
+  if (id === 'system') return '#7dd3fc'; // açık mavi: Main modelin mavisiyle karışmasın
   if (id === 'free') return 'hsl(var(--secondary))';
   if (id === 'stt') return '#94a3b8'; // token üretmeyen servisler grafikte yok: gri tonlar
   if (id === 'tts' || id === 'tts-hizli') return '#cbd5e1';
