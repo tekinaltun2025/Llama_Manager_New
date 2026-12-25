@@ -5,6 +5,7 @@ import { useModelStore } from '@/store';
 import { useT } from '@/lib/i18n';
 import { usePoll } from '@/hooks/usePoll';
 import { colorFor } from '@/lib/colors';
+import { gibToGb } from '@/lib/utils';
 import ApiAddresses from '@/components/ApiAddresses';
 import MemoryBar from '@/components/MemoryBar';
 import { SpeedChart, DailyChart, num } from '@/components/UsageCharts';
@@ -29,7 +30,7 @@ function Resources() {
   const hw = useModelStore((s) => s.hardware);
   const known = hw.ram_total > 0; // ilk telemetri gelmeden sıfır gösterilmez
   const show = (v, unit) => (known && v != null ? `${num(v, lang)}${unit}` : '–');
-  const gb = (mib) => num(mib / 1024, lang);
+  const gb = (mib) => num(gibToGb(mib / 1024), lang);
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t('home.resources')}</h2>
@@ -106,7 +107,7 @@ function LoadedModels({ farm, usage }) {
                   {r.dosya && <div className="truncate text-xs text-muted-foreground" title={r.dosya}>{r.dosya}</div>}
                 </div>
                 <div className="grid grid-cols-3 gap-x-2 gap-y-3">
-                  <Stat label={t('farm.memory')}>{r.gb != null ? `${num(r.gb, lang)} GB` : '–'}</Stat>
+                  <Stat label={t('farm.memory')}>{r.gb != null ? `${num(gibToGb(r.gb), lang)} GB` : '–'}</Stat>
                   <Stat label={t('home.tps')}>{m?.hiz != null ? num(m.hiz, lang) : '–'}</Stat>
                   <Stat label={t('home.tpsPeak')}>{m?.en_yuksek ? num(m.en_yuksek, lang) : '–'}</Stat>
                   <Stat label={t('home.state')}>

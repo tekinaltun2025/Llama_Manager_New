@@ -2,6 +2,12 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.24 — 2026-12-25
+
+### Changed
+- Memory, model and disk sizes are shown in GB (1000-based), like the system monitor. Used memory is now total minus
+  available, so used and free add up to the total. Memory checks and API values are still in GiB.
+
 ## 1.0.23 — 2026-12-25
 
 ### Changed

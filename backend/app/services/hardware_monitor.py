@@ -72,7 +72,7 @@ class HardwareMonitor:
         cpu_percent = self._cpu_usage()
         cpu_cores = psutil.cpu_count(logical=True)
         mem = psutil.virtual_memory()
-        ram_used = round(mem.used / (1024 ** 2))
+        ram_used = round((mem.total - mem.available) / (1024 ** 2))
         ram_total = round(mem.total / (1024 ** 2))
         ram_percent = round(mem.percent, 1)
 
@@ -164,7 +164,7 @@ class HardwareMonitor:
 
         if is_uma:
             out.update({
-                "vram_used": round(sys_mem.used / (1024 ** 2)),
+                "vram_used": round((sys_mem.total - sys_mem.available) / (1024 ** 2)),
                 "vram_total": round(sys_mem.total / (1024 ** 2)),
                 "vram_percent": round(sys_mem.percent, 1),
                 "gpu_backend": "ROCm/UMA",

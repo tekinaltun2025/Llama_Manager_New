@@ -265,7 +265,7 @@ export default {
   "settings.edit.title": "Panel settings",
   "settings.f.language": "Default language",
   "settings.f.languageHint": "Used on devices that have not picked a language.",
-  "settings.f.margin": "Memory safety margin (GB)",
+  "settings.f.margin": "Memory safety margin (GiB)",
   "settings.f.marginHint": "Free memory kept for the system when any model starts.",
   "settings.f.ctx": "Runner default context",
   "settings.f.gpu": "Runner default GPU layers",

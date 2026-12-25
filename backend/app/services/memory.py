@@ -34,6 +34,7 @@ def gerekli_gb(paths: list) -> float:
 def kontrol(gerekli: float, bos: float):
     """Sığmıyorsa 409 (gereken ve boş GB ile). Pay: Ayarlar'daki bellek güvenlik payı."""
     if gerekli > bos - user_settings.load()["memory_margin_gb"]:
+        gerekli, bos = (x * 1024**3 / 1e9 for x in (gerekli, bos))  # hesap GiB, gösterim GB
         raise HTTPException(status_code=409, detail=(
             L(f"Not enough memory: need ~{gerekli:.1f} GB, free {bos:.1f} GB. Stop another model first.",
               f"Yeterli bellek yok: gereken ~{gerekli:.1f} GB, boş {bos:.1f} GB. Önce başka bir modeli durdur.")))

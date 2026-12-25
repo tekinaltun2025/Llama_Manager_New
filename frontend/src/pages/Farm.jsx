@@ -4,6 +4,7 @@ import { farmApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import ConnectButton from '@/components/ConnectButton';
 import MemoryBar from '@/components/MemoryBar';
+import { gibToGb } from '@/lib/utils';
 
 const DURUM = {
   acik: { etiket: 'farm.state.acik', sinif: 'bg-emerald-500/15 text-emerald-400' },
@@ -257,7 +258,7 @@ export default function Farm() {
               )}
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground font-mono">
-                  {o.bellek_gb != null ? `${o.bellek_gb} GB` : ''}
+                  {o.bellek_gb != null ? `${gibToGb(o.bellek_gb)} GB` : ''}
                 </span>
                 <div className="flex items-center gap-2">
                   {/* Arayüz yalnızca bu makineyi dinler; başka cihazda bağlantı çalışmaz */}
@@ -324,7 +325,7 @@ export default function Farm() {
               )}
               {acik && <div className="text-xs text-muted-foreground font-mono">{t('farm.npu.address', { url: n.adres })}</div>}
               <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground font-mono">{n.bellek_gb != null ? `${n.bellek_gb} GB` : ''}</span>
+                <span className="text-xs text-muted-foreground font-mono">{n.bellek_gb != null ? `${gibToGb(n.bellek_gb)} GB` : ''}</span>
                 <div className="flex items-center gap-2">
                   {n.durum === 'acik' && n.model && <ConnectButton source="npu" model={n.model} />}
                   <button
@@ -351,7 +352,7 @@ export default function Farm() {
               <div>
                 <div className="font-semibold">{r.ad}</div>
                 <div className="text-xs text-muted-foreground font-mono">
-                  {t('farm.portLabel', { port: r.port })}{r.bellek_gb != null ? ` · ${r.bellek_gb} GB` : ''}
+                  {t('farm.portLabel', { port: r.port })}{r.bellek_gb != null ? ` · ${gibToGb(r.bellek_gb)} GB` : ''}
                 </div>
               </div>
               <button

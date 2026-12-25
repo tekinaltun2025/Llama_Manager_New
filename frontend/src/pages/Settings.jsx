@@ -27,7 +27,7 @@ const Card = ({ icon: Icon, title, children }) => (
 );
 
 const inputCls = 'w-full px-3 py-2 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary';
-const gb = (b) => (b == null ? '—' : `${(b / 1024 ** 3).toFixed(1)} GB`);
+const gb = (b) => (b == null ? '—' : `${(b / 1e9).toFixed(1)} GB`);
 
 function Field({ label, hint, children }) {
   return (

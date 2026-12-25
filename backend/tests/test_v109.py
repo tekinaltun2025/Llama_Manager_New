@@ -58,7 +58,7 @@ def pm(tmp_path, monkeypatch):
 def test_memory_kontrol_409_message():
     with pytest.raises(Exception) as e:
         memory.kontrol(20.0, 25.0)
-    assert e.value.status_code == 409 and "need ~20.0 GB, free 25.0 GB" in e.value.detail
+    assert e.value.status_code == 409 and "need ~21.5 GB, free 26.8 GB" in e.value.detail
     memory.kontrol(10.0, 25.0)  # sığar: hata yok
 
 

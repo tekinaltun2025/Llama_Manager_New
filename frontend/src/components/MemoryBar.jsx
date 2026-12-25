@@ -1,11 +1,12 @@
 import { AlertTriangle } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 import { colorFor } from '@/lib/colors';
+import { gibToGb } from '@/lib/utils';
 
 /** Belleği kimin tuttuğunu gösteren yığılı çubuk (`/api/farm/status` içindeki `bellek`). */
 export default function MemoryBar({ memory }) {
   const { t, lang } = useT();
-  const gb = (v) => (v == null ? '–' : v.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US'));
+  const gb = (v) => (v == null ? '–' : gibToGb(v).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US'));
   const yuzde = memory?.toplam_gb ? Math.round((memory.kullanilan_gb / memory.toplam_gb) * 100) : 0;
   const dilimler = memory?.dilimler || [];
   const toplamDilim = dilimler.reduce((sum, d) => sum + d.gb, 0) || 1;

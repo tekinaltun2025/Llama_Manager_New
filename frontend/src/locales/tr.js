@@ -265,7 +265,7 @@ export default {
   "settings.edit.title": "Panel ayarları",
   "settings.f.language": "Varsayılan dil",
   "settings.f.languageHint": "Dil seçmemiş cihazlarda kullanılır.",
-  "settings.f.margin": "Bellek güvenlik payı (GB)",
+  "settings.f.margin": "Bellek güvenlik payı (GiB)",
   "settings.f.marginHint": "Bir model başlarken sisteme bırakılan boş bellek.",
   "settings.f.ctx": "Runner varsayılan bağlam",
   "settings.f.gpu": "Runner varsayılan GPU katmanı",
