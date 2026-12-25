@@ -2,6 +2,17 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.25 — 2026-12-25
+
+### Added
+- A model you open by hand comes back by itself if it goes down: only that model, with the same settings, when there
+  is enough memory, at most three failed tries. Stop, idle unload and a computer restart do not bring it back.
+- While a hand-opened model is in use, requests cannot start another chat model beside it (they get 404). This needs
+  the `only:...` profiles in the llama-swap config, see the README.
+
+### Changed
+- The memory estimate for DeepSeek V4.1 Flash outside its expert cache is 18 GB instead of 24 GB (measured).
+
 ## 1.0.24 — 2026-12-25
 
 ### Changed

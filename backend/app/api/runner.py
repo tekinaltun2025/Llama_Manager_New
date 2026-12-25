@@ -11,6 +11,7 @@ from app.models.schemas import (
     CommandPreviewRequest,
     CommandPreviewResponse,
 )
+from app.api import farm
 from app.services.process_manager import process_manager
 from app.i18n import L
 
@@ -22,6 +23,7 @@ async def load_model(request: LoadModelRequest):
     """Bir modeli llama-server ile başlatır."""
     try:
         process_info = await process_manager.load_model(request.model_name, request.params, force=request.force)
+        await farm.yeni_secim(request.model_name)
         return process_info
     except HTTPException:
         raise  # 409: bellek yetmiyor
@@ -115,7 +117,9 @@ async def load_from_preset(preset_name: str, model_name: str):
     if not preset:
         raise HTTPException(status_code=404, detail=L("Preset not found", "Ön ayar bulunamadı"))
     try:
-        return await process_manager.load_model(model_name, preset.params)
+        process_info = await process_manager.load_model(model_name, preset.params)
+        await farm.yeni_secim(model_name)
+        return process_info
     except HTTPException:
         raise
     except FileNotFoundError as e:

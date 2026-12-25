@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.24** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.25** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Runner Control |
 |---|---|
@@ -195,6 +195,24 @@ models:
 
 To run it next to the main model, put both in one group with `swap: false, exclusive: true`, and the
 deep model in its own `exclusive: true` group.
+
+A model opened by hand comes back by itself if it goes down. To also keep requests from starting another chat
+model beside it, add one profile per set of models that may be open. The name is `only:` plus the card ids in
+definition order, and the pins block every other model, **aliases included**. The panel picks the profile:
+
+```yaml
+profiles:
+  "only:none":
+    pins: {"qwen4": ~, "ana": ~, "Default": ~, "flash-next": ~, "derin": ~}
+  "only:qwen4":
+    pins: {"Default": ~, "flash-next": ~, "derin": ~}
+  "only:Default":
+    pins: {"qwen4": ~, "ana": ~, "flash-next": ~, "derin": ~}
+  "only:qwen4+Default":
+    pins: {"flash-next": ~, "derin": ~}
+  "only:flash-next":
+    pins: {"qwen4": ~, "ana": ~, "Default": ~}
+```
 
 DeepSeek V4.1 Flash (`UD-IQ2_XXS`, 300 GB) is larger than memory: Gufo streams its experts from the SSD
 through a cache of `stream_cache_gb` (in the `gufo` section; without it the model is not listed). Plan for the

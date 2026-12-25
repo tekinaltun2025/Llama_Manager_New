@@ -20,7 +20,8 @@ from app.config import settings
 from app.i18n import L
 from app.services.gguf_metadata import is_listable_model
 from app.services.hardware_monitor import hardware_monitor
-from app.services import gufo_models, memory, user_settings
+from app.services import gufo_models, manual, memory, user_settings
+from app.models.schemas import ModelStatus
 from app.services.process_manager import process_manager
 
 router = APIRouter(prefix="/api/farm", tags=["farm"])
@@ -571,6 +572,11 @@ async def _start(id_: str):
     if tur == "model":
         _hatalar.pop(id_, None)
         _loading.add(id_)
+        if id_ in SWAP_PARTNER:  # sohbet modeli: elle açıldı, kilit istekten önce ona göre ayarlanır
+            manual.add(id_, SWAP_PARTNER[id_])
+            await _kilit()
+            if id_ not in _loading:  # beklerken Durdur'a basıldı
+                return
         t = asyncio.create_task(_warm(id_))
         _tasks.add(t)
         t.add_done_callback(_tasks.discard)
@@ -584,7 +590,10 @@ async def _stop(id_: str):
         _loading.discard(id_)
         _hatalar.pop(id_, None)
         try:
+            if id_ in SWAP_PARTNER:
+                manual.remove(id_)
             await _swap("POST", f"/api/models/unload/{id_}", timeout=60)
+            await _kilit()
         except httpx.HTTPError:
             pass  # çiftlik zaten kapalı
     elif tur == "stt":
@@ -597,6 +606,84 @@ async def _stop(id_: str):
             pass
     else:
         await _systemctl("stop", ayr, id_)
+
+
+async def _kilit():
+    """Elle açılan model varken istekle başka sohbet modeli açılmasın: uygun llama-swap profilini seçer.
+    Zaten açık olan modele dokunmaz. Elle açılan yoksa kilit kalkar."""
+    try:
+        r = await _swap("GET", "/api/profiles")
+        r.raise_for_status()
+        d = r.json()
+        adlar, etkin = {p.get("id") or p.get("name") for p in d["profiles"]}, d["active"]
+        if etkin and not etkin.startswith("only:"):
+            return  # kullanıcının kendi profili
+        elle = set(manual.load())
+        hedef = None
+        if elle or process_manager.get_all_processes() or process_manager.dropped:
+            for izin in (elle | set(await _swap_running()), elle):
+                hedef = "only:" + ("+".join(i for i in ITEMS if i in izin and i in SWAP_PARTNER) or "none")
+                if hedef in adlar:
+                    break
+            else:
+                hedef = None
+        if hedef != etkin:
+            await _swap("PUT", "/api/profiles/active", json={"name": hedef})
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        pass  # llama-swap kapalı ya da profilleri tanımıyor
+
+
+def _suresiz(id_: str) -> bool:
+    """Kart boşta kapanmıyor mu (ttl 0)? Süreli kartın kapanması düşme sayılmaz."""
+    if id_ == GUFO_ID:
+        return True
+    lines = open(FARM_CONFIG, encoding="utf-8").read().splitlines()
+    a, b = _slot_span(lines, id_)
+    return any(re.match(r"^\s*ttl:\s*0\s*(#.*)?$", l) for l in lines[a:b])
+
+
+async def yeni_secim(ad: str):
+    """Kullanıcı elle bir model açıyor: düşmüş, geri açılmayı bekleyen modellerin yerini alır."""
+    manual.reset(ad)
+    process_manager.dropped.clear()
+    acik = await _swap_proxies()
+    if acik is None:
+        return  # llama-swap yanıt vermiyor: açık olan da düşmüş sanılmasın
+    acik = set(acik) | set(await _swap_running())
+    for i in manual.load():
+        if i not in acik and i not in _loading:
+            manual.remove(i)
+
+
+async def elle_tur(now: float):
+    """Bir tur: kilidi korur, düşen elle açılmış modeli (yalnızca onu) bellek yetiyorsa geri açar.
+    Turda en çok bir model açılır ve yüklenen varken beklenir: onun belleği henüz ölçülemez."""
+    await _kilit()
+    r = await _swap("GET", "/running")  # yanıt yoksa tur atlanır: "hepsi düştü" sanılmasın
+    r.raise_for_status()
+    running = {m["model"]: m.get("state", "") for m in r.json().get("running", [])}
+    yukleniyor = (_loading or any(s != "ready" for s in running.values())
+                  or any(p.status == ModelStatus.LOADING for p in process_manager.get_all_processes()))
+    for id_ in manual.load():
+        if id_ not in ITEMS:
+            continue
+        if running.get(id_) == "ready":
+            manual.saglam(id_, now)
+        elif id_ in running or id_ in _loading:
+            continue
+        elif not _suresiz(id_):
+            manual.remove(id_)  # boşta kapandı: kilidi de bırakır (sonraki tur)
+        elif manual.sirada(id_, now) and not yukleniyor:
+            try:
+                await _bellek_kontrol([id_], [])
+            except HTTPException as e:
+                _hatalar[id_] = e.detail  # bellek boşalınca yeniden denenir
+                continue
+            manual.denendi(id_, now)
+            print(f"Restarting manually opened model: {id_}")
+            await _start(id_)
+            return
+    await process_manager.restore_dropped(now, not yukleniyor)
 
 
 PRESETS = {p["id"]: [tuple(x) for x in p["steps"]] for p in DEFS["presets"]}
@@ -623,6 +710,9 @@ async def preset(ad: str):
     if basla:
         serbest = [i for e, i in PRESETS[ad] if e == "stop" and ITEMS[i][2] == "model"]
         await _bellek_kontrol(basla, serbest + [p for i in basla for p in SWAP_PARTNER.get(i, [])])
+        for i in basla:
+            if i in SWAP_PARTNER:
+                await yeni_secim(i)
     hata = []
     for eylem, id_ in PRESETS[ad]:
         try:
@@ -632,6 +722,7 @@ async def preset(ad: str):
                 raise
             hata.append(L(*ITEMS[id_][0]))
     if ad in TUMUNU_KAPAT:
+        process_manager.dropped.clear()
         try:
             await _npu_stop()
         except Exception:
@@ -806,6 +897,9 @@ async def apply_startup_preset() -> Optional[str]:
     ad = user_settings.load(PRESETS)["startup_preset"]
     if not ad:
         return None
+    if manual.load() or process_manager.dropped:
+        print(f"Startup preset '{ad}' skipped: a manually opened model comes back instead.")
+        return "skipped"
     try:  # llama-swap henüz ayakta değilse "hiçbir şey çalışmıyor" sanılmasın
         (await _swap("GET", "/running")).raise_for_status()
     except Exception:
@@ -971,8 +1065,13 @@ async def start(id_: str):
         _gufo_hazirlik["hata"] = None
     if ITEMS[id_][2] in ("model", "stt"):
         if (await _item_status(id_, await _swap_running()))["durum"] not in ("kapali", "hata"):
+            if id_ in SWAP_PARTNER and id_ in await _swap_running():
+                manual.add(id_, SWAP_PARTNER[id_])  # istekle açılmıştı, artık kullanıcı istiyor
+                await _kilit()
             return {"durum": "tamam"}
         await _bellek_kontrol([id_], SWAP_PARTNER.get(id_, []))
+    if id_ in SWAP_PARTNER:  # yeni seçim, düşmüş ve geri açılmayı bekleyen modellerin yerini alır
+        await yeni_secim(id_)
     await _start(id_)
     return {"durum": "tamam"}
 
@@ -981,6 +1080,7 @@ async def start(id_: str):
 async def stop(id_: str):
     _known(ITEMS, id_)
     if ITEMS[id_][2] == "model":
+        manual.remove(id_)
         running = await _swap_running()
         rid = (await _item_status(id_, running)).get("runner_id")
         if rid:  # Runner Control'de de açık

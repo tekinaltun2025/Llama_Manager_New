@@ -190,6 +190,7 @@ def test_connect_info(procs, swap, monkeypatch):
     procs.append(_proc("m.gguf", port=9005))
     procs.append(_proc("loading.gguf", status=ModelStatus.LOADING))
     swap.update({"qwen4": "ready", "flash-next": "starting"})
+    monkeypatch.setattr(farm, "SWAP", "http://127.0.0.1:8080")
     r = client.get("/api/chat/connect").json()
     assert r == [
         {"id": "runner:m.gguf", "source": "runner", "model": "m.gguf", "base_url": "http://127.0.0.1:9005/v1", "local_only": True},

@@ -169,6 +169,24 @@ models:
 Ana modelle birlikte açık kalması için ikisini `swap: false, exclusive: true` olan tek gruba, derin modeli
 kendi `exclusive: true` grubuna koyun.
 
+Elle açılan model düşerse kendiliğinden geri kalkar. İsteklerin onun yanında başka sohbet modeli açmasını da
+önlemek için, birlikte açık kalabilecek her model kümesine bir profil ekleyin. Ad, `only:` ve tanım sırasıyla
+kart kimlikleridir; `pins` geri kalan her modeli **takma adlarıyla birlikte** engeller. Profili panel seçer:
+
+```yaml
+profiles:
+  "only:none":
+    pins: {"qwen4": ~, "ana": ~, "Default": ~, "flash-next": ~, "derin": ~}
+  "only:qwen4":
+    pins: {"Default": ~, "flash-next": ~, "derin": ~}
+  "only:Default":
+    pins: {"qwen4": ~, "ana": ~, "flash-next": ~, "derin": ~}
+  "only:qwen4+Default":
+    pins: {"flash-next": ~, "derin": ~}
+  "only:flash-next":
+    pins: {"qwen4": ~, "ana": ~, "Default": ~}
+```
+
 DeepSeek V4.1 Flash (`UD-IQ2_XXS`, 300 GB) belleğe sığmaz: Gufo uzmanları SSD'den, `gufo` bölümündeki
 `stream_cache_gb` boyutunda bir önbellekten akıtır (alan yoksa model listelenmez). Önbellek + 24 GB bellek
 ayır. Boş bellek `GUFO_MIN_FREE_GB` (12) altına inerse `deploy/gufo-serve.sh` Gufo'yu kapatır; çünkü ekran

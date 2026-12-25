@@ -31,7 +31,7 @@ from app.models.schemas import (
 )
 from app.i18n import L
 from fastapi import HTTPException
-from app.services import memory
+from app.services import manual, memory
 
 
 def _systemd() -> bool:
@@ -112,6 +112,7 @@ class ProcessManager:
         self._used_ports: set[int] = set()
         self._guessed: set = set()  # parametreleri bilinmeyen (komuttan kurulan) kayıtlar: birim adı ya da pid
         self._callbacks: list[Callable] = []
+        self.dropped: Dict[str, ActiveModelProcess] = {}  # çalışırken düşen, geri açılacak modeller
         self._log_dir = os.path.join(settings.MODELS_DIR, ".logs")
         self._presets_dir = os.path.join(settings.MODELS_DIR, ".presets")
         # systemd birimlerinde çalışan süreçlerin bilgisi (panel yeniden başlayınca geri bulmak için)
@@ -220,6 +221,13 @@ class ProcessManager:
             self._used_ports.add(info.port)
             asyncio.create_task(self._watch_unit(info.model_name))
             adopted.append(info.model_name)
+        for unit in saved.keys() - kept.keys():  # panel kapalıyken düşmüş: bu açılışta başlatıldıysa geri açılır
+            try:
+                info = ActiveModelProcess(**{**saved[unit], "pid": 0, "status": ModelStatus.RUNNING, "unit": unit})
+                if info.started_at.timestamp() > psutil.boot_time() and info.model_name not in self.active_processes:
+                    self.dropped[info.model_name] = info
+            except (TypeError, ValueError):
+                pass
         if kept != saved:
             self._write_units(kept)
         if adopted:
@@ -596,12 +604,40 @@ class ProcessManager:
             del self.active_processes[model_name]
             self._used_ports.discard(info.port)
             self._forget_unit(info.unit)
+            if info.status == ModelStatus.RUNNING and info.unit not in self._guessed:
+                self.dropped[model_name] = info
             await self._notify_update()
+
+    async def restore_dropped(self, now: float, ac: bool = True):
+        """Durdur'a basılmadan düşen modelleri aynı ayarlarla, bellek yetiyorsa geri açar.
+        Çağrı başına en çok bir model; `ac` False ise yalnızca sayaçları işler."""
+        for ad in [a for a in self.active_processes if a not in self.dropped]:
+            manual.saglam(ad, now)
+        for ad, info in list(self.dropped.items()):
+            if ad in self.active_processes:  # geri yükleniyor; hazır olana dek listede kalır
+                if self.active_processes[ad].status == ModelStatus.RUNNING:
+                    del self.dropped[ad]
+            elif manual.bitti(ad):
+                del self.dropped[ad]
+            elif manual.sirada(ad, now) and ac:
+                try:
+                    memory.kontrol(self._need_gb(info.model_path, info.params), memory.bos_gb())
+                except HTTPException:
+                    continue  # bellek boşalınca yeniden denenir
+                except OSError:  # dosya silinmiş
+                    del self.dropped[ad]
+                    continue
+                manual.denendi(ad, now)
+                print(f"Restarting dropped runner model: {ad}")
+                await self.load_model(os.path.relpath(info.model_path, settings.MODELS_DIR), info.params)
+                return
 
     async def unload_model(self, model_name: str) -> bool:
         """Süreci durdurur: birimdeyse systemctl --user stop, değilse SIGTERM (gerekirse SIGKILL)."""
         # Kayıt defterinden önce düşür: sağlık kontrolü görevi süreç ölürken
         # aynı kaydı silebilir (yarış durumu -> KeyError).
+        self.dropped.pop(model_name, None)
+        manual.reset(model_name)
         process_info = self.active_processes.pop(model_name, None)
         if process_info is None:
             return False

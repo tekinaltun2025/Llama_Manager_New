@@ -51,7 +51,7 @@ def test_streamed_model_memory_check(buyuk, calls, monkeypatch):  # noqa: F811
     monkeypatch.setattr(farm, "_swap_running", acik)
     monkeypatch.setattr(farm, "_pids_by_cmd", lambda *n: [7])
     monkeypatch.setattr(farm, "_rss_gb", lambda pids: 30.0)
-    for bos, kod in ((65.0, 409), (66.0, 200)):  # 88 + 8 pay = 96
+    for bos, kod in ((59.0, 409), (60.0, 200)):  # 82 + 8 pay = 90
         monkeypatch.setattr(farm, "_bos_gb", lambda: bos)
         assert client.post("/api/farm/Default/model", json={"dosya": "DS.gguf"}).status_code == kod
 
