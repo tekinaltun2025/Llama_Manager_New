@@ -2,6 +2,11 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.26 — 2026-12-27
+
+### Added
+- Home: "Avg tokens/s (1 min)" per model, the average of the last 60 seconds (Turkish: "Ortalama token/sn (1 dk)").
+
 ## 1.0.25 — 2026-12-25
 
 ### Added

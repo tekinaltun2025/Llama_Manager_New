@@ -293,6 +293,7 @@ export default {
   "home.noModels": "No model is loaded.",
   "home.openFarm": "Open the Farm",
   "home.tps": "tokens/s",
+  "home.tps1m": "Avg tokens/s (1 min)",
   "home.tpsPeak": "Peak tokens/s",
   "home.state": "State",
   "home.state.uretiyor": "Generating",

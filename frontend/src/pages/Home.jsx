@@ -76,6 +76,13 @@ function Stat({ label, children }) {
   );
 }
 
+// Son 1 dakikadaki ortalama token/sn: seri örneklerinden (her model için, yalnız hız bilinenler)
+function ortalama1dk(usage, id) {
+  const son = (usage?.seri || []).filter((p) => p.t >= usage.simdi - 60 && p.h?.[id] != null);
+  if (!son.length) return null;
+  return son.reduce((a, p) => a + p.h[id], 0) / son.length;
+}
+
 function LoadedModels({ farm, usage }) {
   const { t, lang } = useT();
   const live = Object.fromEntries((usage?.canli || []).map((m) => [m.id, m]));
@@ -106,9 +113,10 @@ function LoadedModels({ farm, usage }) {
                   </div>
                   {r.dosya && <div className="truncate text-xs text-muted-foreground" title={r.dosya}>{r.dosya}</div>}
                 </div>
-                <div className="grid grid-cols-3 gap-x-2 gap-y-3">
+                <div className="grid grid-cols-2 gap-x-2 gap-y-3 sm:grid-cols-4">
                   <Stat label={t('farm.memory')}>{r.gb != null ? `${num(gibToGb(r.gb), lang)} GB` : '–'}</Stat>
                   <Stat label={t('home.tps')}>{m?.hiz != null ? num(m.hiz, lang) : '–'}</Stat>
+                  <Stat label={t('home.tps1m')}>{ortalama1dk(usage, r.id) != null ? num(ortalama1dk(usage, r.id), lang) : '–'}</Stat>
                   <Stat label={t('home.tpsPeak')}>{m?.en_yuksek ? num(m.en_yuksek, lang) : '–'}</Stat>
                   <Stat label={t('home.state')}>
                     {r.loading || m?.durum ? (
