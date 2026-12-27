@@ -18,7 +18,7 @@ from starlette.datastructures import UploadFile
 
 from app.config import settings
 from app.i18n import L
-from app.services.gguf_metadata import is_listable_model
+from app.services.gguf_metadata import find_mmproj, is_listable_model
 from app.services.hardware_monitor import hardware_monitor
 from app.services import gufo_models, manual, memory, user_settings
 from app.models.schemas import ModelStatus
@@ -318,8 +318,7 @@ def _listable() -> list:
 def _set_slot_model(id_: str, dosya: str):
     """Yuvanın `-m` ve `--mmproj` satırlarını metin olarak günceller (yorum/biçim korunur)."""
     real = os.path.realpath(os.path.join(settings.MODELS_DIR, dosya))
-    mm = sorted(f for f in os.listdir(os.path.dirname(real)) if f.endswith(".gguf") and "mmproj" in f.lower())
-    mm = next((f for f in mm if f == os.path.splitext(os.path.basename(real))[0] + "-mmproj.gguf"), None) or next((f for f in mm if re.search(r"(^|[^a-z])f16", f.lower())), mm[0] if mm else None)
+    mm = find_mmproj(os.path.join(settings.MODELS_DIR, dosya))
     text = open(FARM_CONFIG, encoding="utf-8").read()
     lines = text.split("\n")
     a, b = _slot_span(lines, id_)
@@ -329,7 +328,7 @@ def _set_slot_model(id_: str, dosya: str):
             indent = m.group(1)
             body.append(f"{indent}-m {real}")
             if mm:
-                body.append(f"{indent}--mmproj {os.path.join(os.path.dirname(real), mm)}")
+                body.append(f"{indent}--mmproj {mm}")
         elif not re.match(r"^\s*--mmproj\s+\S+\s*$", l):
             body.append(l)
     tmp = FARM_CONFIG + ".tmp"

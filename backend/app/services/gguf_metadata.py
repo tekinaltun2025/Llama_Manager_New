@@ -1,12 +1,15 @@
 import re
 """GGUF binary header metadata inspector."""
 import mmap
+import os
 import struct
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from gguf import LlamaFileType
 from pydantic import BaseModel
+
+from app.config import settings
 
 
 class GGUFMetadata(BaseModel):
@@ -95,19 +98,62 @@ def read_gguf_metadata(file_path: str) -> Dict[str, Any]:
     }
 
 
+_TAIL = re.compile(r"(^|[-_.])([IT]?Q\d(_[A-Za-z0-9]+)*|MXFP4|BF16|F16|F32|FP16|UD|i\d|imatrix|GGUF)$", re.I)
+
+
+def _base(name: str) -> str:
+    """Addaki model adı: parça eki, sondaki niceleme/işaret etiketleri atılır, ayraçlar tekleşir."""
+    name = re.sub(r"-\d{5}-of-\d{5}$", "", name).strip("-_.")
+    while (cut := _TAIL.sub("", name).strip("-_.")) != name:
+        name = cut
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _mmproj_base(stem: str) -> str:
+    """"mmproj"dan önceki ad; yoksa sonraki (indirici `<depo>-mmproj-...` üretir)."""
+    before, after = re.split("mmproj", stem, maxsplit=1, flags=re.I)
+    return _base(before) or _base(after)
+
+
+def find_mmproj(model_path: str) -> Optional[str]:
+    """Modelin mmproj dosyası: ad eşleşmesi (gerçek ve kısayol klasörü); yoksa yalnızca kendi klasöründeki."""
+    link = os.path.abspath(model_path)
+    real = os.path.realpath(model_path)
+    folders = {}  # klasör -> gguf adları; gerçek klasör önce
+    for d in (os.path.dirname(real), os.path.dirname(link)):
+        try:
+            folders[d] = sorted(f for f in os.listdir(d)
+                                if f.endswith(".gguf") and os.path.exists(os.path.join(d, f)))
+        except OSError:
+            pass
+    stems = {os.path.basename(p)[:-5] for p in (real, link)}
+    mms = {d: [f for f in files if "mmproj" in f.lower()] for d, files in folders.items()}
+
+    def pick(d, cands):  # eşitlikte f16
+        return os.path.join(d, next((f for f in cands if re.search(r"(^|[^a-z])f16", f.lower())), cands[0]))
+
+    directory, own = os.path.dirname(real), None
+    # Ortak Modeller klasöründeki ya da birden çok modelli klasördeki genel ad başkasının olabilir
+    if mms.get(directory) and directory != os.path.realpath(settings.MODELS_DIR):
+        others = {_base(f[:-5]) for f in folders[directory] if "mmproj" not in f.lower()
+                  and not re.search(r"lora|adapter|draft|^(mtp|dflash)-|imatrix\.gguf$", f, re.I)}
+        if not others - {_base(os.path.basename(real)[:-5])}:
+            own = pick(directory, mms[directory])
+
+    exact = {f"{s}{x}mmproj.gguf" for s in stems for x in "-."}
+    names = {_base(s) for s in stems}
+    for match in (lambda f: f in exact, lambda f: _mmproj_base(f[:-5]) in names):
+        for d, cands in mms.items():
+            if d != directory and own:  # başka klasöre giden kısayol o klasördeki modelindir
+                cands = [f for f in cands if not os.path.islink(os.path.join(d, f))]
+            if found := [f for f in cands if match(f)]:
+                return pick(d, found)
+    return own
+
+
 def detect_mmproj(model_dir: str, model_filename: str) -> Optional[str]:
-    """Look for an accompanying mmproj.gguf file in the same directory."""
-    base = Path(model_filename).stem
-    directory = Path(model_dir)
-    candidates = [
-        directory / f"{base}.mmproj.gguf",
-        directory / "mmproj.gguf",
-        directory / f"{base}-mmproj.gguf",
-    ]
-    for c in candidates:
-        if c.exists():
-            return str(c)
-    return None
+    """`find_mmproj` için (klasör, dosya adı) biçimi."""
+    return find_mmproj(os.path.join(model_dir, model_filename))
 
 
 def detect_lora_adapters(model_dir: str) -> List[str]:

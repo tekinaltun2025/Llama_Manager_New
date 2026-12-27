@@ -2,6 +2,14 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.29 — 2026-12-27
+
+### Fixed
+- A model only gets its own mmproj (vision) file; downloaded mmproj files are saved with the model name in front.
+
+### Changed
+- The memory warning now appears above 90% (was 85%).
+
 ## 1.0.28 — 2026-12-27
 
 ### Changed

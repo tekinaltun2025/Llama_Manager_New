@@ -17,7 +17,7 @@ from huggingface_hub.utils import HfHubHTTPError, build_hf_headers
 
 from app.config import settings
 from app.i18n import L
-from app.services.gguf_metadata import is_listable_model
+from app.services.gguf_metadata import _base, is_listable_model
 
 FIT_RAM_SHARE = 0.75  # gerisi sistem, uygulamalar ve bağlam için
 SPLIT = re.compile(r"^(.+)-(\d{5})-of-(\d{5})(\.gguf)$", re.I)
@@ -25,9 +25,17 @@ ACTIVE = ("queued", "downloading")
 RETRIES = 5
 
 
-def _dest(filename: str) -> str:
-    """Modeller klasörünün üst düzeyindeki hedef; uzantı küçük harf (Çiftlik yalnızca .gguf listeler)."""
-    return os.path.join(settings.MODELS_DIR, os.path.basename(filename)[:-5] + ".gguf")
+def _dest(model_id: str, filename: str) -> str:
+    """Modeller klasörünün üst düzeyindeki hedef; uzantı küçük harf (Çiftlik yalnızca .gguf listeler).
+
+    mmproj adları geneldir (mmproj-F16.gguf); başka modele bağlanmasın diye depo adı öne eklenir."""
+    name = os.path.basename(filename)[:-5]
+    repo = re.sub(r"-GGUF$", "", model_id.split("/")[-1], flags=re.I)
+    before, mm, _ = name.lower().partition("mmproj")
+    named = _base(before) and _base(before) == _base(repo)  # ad zaten bu modelin
+    if mm and not named and not name.lower().startswith(repo.lower()):
+        name = f"{repo}-{name}"
+    return os.path.join(settings.MODELS_DIR, name + ".gguf")
 
 
 def _taken(path: str) -> str:
@@ -230,12 +238,12 @@ class HFDownloader:
         if old and old.status in ACTIVE:
             return old_id
 
-        dests = {_dest(f) for f in files}
+        dests = {_dest(model_id, f) for f in files}
         # Parçalıda bir kısmı varsa işçi boyutlarına bakar (yalnızca eksikler iner)
         if all(os.path.lexists(p) for p in dests):
-            raise FileExistsError(_taken(_dest(files[0])))
+            raise FileExistsError(_taken(_dest(model_id, files[0])))
         for k, d in self.downloads.items():
-            if k != old_id and d.status in (*ACTIVE, "paused") and dests & {_dest(f) for f in d.files}:
+            if k != old_id and d.status in (*ACTIVE, "paused") and dests & {_dest(d.model_id, f) for f in d.files}:
                 raise FileExistsError(L("Another download is writing a file with the same name",
                                         "Başka bir indirme aynı adlı dosyayı yazıyor"))
 
@@ -266,7 +274,7 @@ class HFDownloader:
         if missing:
             raise ValueError(f"Not found in repository: {missing[0]}")
         sizes = [repo[f].size for f in progress.files]
-        dests = [_dest(f) for f in progress.files]
+        dests = [_dest(progress.model_id, f) for f in progress.files]
         # Zaten duran parça, boyutu tutuyorsa inmiş sayılır; tutmuyorsa üzerine yazılmaz
         have = [os.path.lexists(d) for d in dests]
         for dest, size, exists in zip(dests, sizes, have):
@@ -367,7 +375,7 @@ class HFDownloader:
 
     def _discard(self, progress: DownloadProgress, paths) -> None:
         """Yarım dosyaları siler; süren ya da duraklatılmış başka bir indirmenin kullandığı adlara dokunmaz."""
-        used = tuple(_dest(f) + "." for d in self.downloads.values()
+        used = tuple(_dest(d.model_id, f) + "." for d in self.downloads.values()
                      if d is not progress and d.status in (*ACTIVE, "paused") for f in d.files)
         _remove(p for p in paths if not p.startswith(used))
 

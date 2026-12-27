@@ -36,7 +36,7 @@ export default function MemoryBar({ memory }) {
           </span>
         ))}
       </div>
-      {yuzde > 85 && (
+      {yuzde > 90 && (
         <div className="flex items-center gap-2 text-sm text-destructive">
           <AlertTriangle className="h-4 w-4" />
           {t('farm.memFull')}
