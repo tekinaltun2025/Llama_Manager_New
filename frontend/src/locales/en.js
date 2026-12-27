@@ -137,6 +137,7 @@ export default {
   "gh.startPart1": "Start from part 1",
   "gh.close": "Close",
   "gh.localModels": "Local Models",
+  "gh.pickRepo": "Select a repository to see its files.",
   "gh.noLocal": "No local GGUF files found.",
   "pg.thinking": "thinking ({n} characters)",
   "pg.emptyReply": "(empty response)",

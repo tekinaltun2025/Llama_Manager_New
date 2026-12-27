@@ -2,6 +2,12 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.27 — 2026-12-27
+
+### Changed
+- GGUF Hub: the search box is white with black text. The local model list is removed from this page; the download queue
+  (active and finished downloads) stays, and Refresh reloads it.
+
 ## 1.0.26 — 2026-12-27
 
 ### Added

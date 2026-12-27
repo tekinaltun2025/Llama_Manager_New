@@ -137,6 +137,7 @@ export default {
   "gh.startPart1": "Parça 1'den başla",
   "gh.close": "Kapat",
   "gh.localModels": "Yerel Modeller",
+  "gh.pickRepo": "Dosyalarını görmek için bir depo seç.",
   "gh.noLocal": "Yerel GGUF dosyası bulunamadı.",
   "pg.thinking": "düşünme ({n} karakter)",
   "pg.emptyReply": "(boş yanıt)",

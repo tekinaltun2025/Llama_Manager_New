@@ -15,7 +15,6 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { ggufApi } from '@/lib/api';
-import { formatBytes } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
 const ST = {
@@ -118,29 +117,18 @@ export default function GGUFHub() {
   const [searchedQuery, setSearchedQuery] = useState('');
   const [sort, setSort] = useState('downloads');
   const [fits, setFits] = useState(false);
-  const [localModels, setLocalModels] = useState([]);
   const [downloads, setDownloads] = useState([]);
   const [selectedRepo, setSelectedRepo] = useState(null);
   const [repoFiles, setRepoFiles] = useState(null);
   const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
-    loadLocalModels();
     loadDownloads();
   }, []);
 
   useEffect(() => {
     handleSearch();
   }, [sort, fits]);
-
-  const loadLocalModels = async () => {
-    try {
-      const res = await ggufApi.listWithMeta();
-      setLocalModels(res.data);
-    } catch (e) {
-      console.error('Failed to load local models:', e);
-    }
-  };
 
   const loadDownloads = async () => {
     try {
@@ -200,7 +188,7 @@ export default function GGUFHub() {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={loadLocalModels}
+            onClick={loadDownloads}
             className="flex items-center gap-2 px-4 py-2 border rounded-md text-sm hover:bg-secondary"
           >
             <RefreshCw className="h-4 w-4" /> {t('common.refresh')}
@@ -233,7 +221,7 @@ export default function GGUFHub() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              className="flex-1 px-4 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              className="flex-1 px-4 py-2 border rounded-md text-sm bg-white text-black placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-primary"
             />
             <button
               onClick={handleSearch}
@@ -413,21 +401,7 @@ export default function GGUFHub() {
               </button>
             </>
           ) : (
-            <>
-              <h3 className="font-semibold">{t('gh.localModels')}</h3>
-              <div className="space-y-2">
-                {localModels.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">{t('gh.noLocal')}</p>
-                ) : (
-                  localModels.map((m) => (
-                    <div key={m.name} className="flex items-center justify-between p-2 bg-secondary rounded text-sm">
-                      <span className="truncate mr-2">{m.name}</span>
-                      <span className="text-xs text-muted-foreground">{formatBytes(m.size_bytes)}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </>
+            <p className="text-sm text-muted-foreground">{t('gh.pickRepo')}</p>
           )}
         </section>
       </div>
