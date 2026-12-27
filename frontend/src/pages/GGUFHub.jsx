@@ -1,19 +1,6 @@
-import { useState, useEffect } from 'react';
-import {
-  Search,
-  Download,
-  RefreshCw,
-  Package,
-  Pause,
-  X,
-  Trash2,
-  Folder,
-  Database,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  ExternalLink,
-} from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { Search, Download, RefreshCw, Pause, Play, X, ExternalLink, Loader2 } from 'lucide-react';
 import { ggufApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 
@@ -28,99 +15,75 @@ const ST = {
 
 const hfPath = (name) => name.split('/').map(encodeURIComponent).join('/');
 
-function DownloadProgressBar({ download }) {
+const STATUS_COLOR = {
+  downloading: 'text-primary',
+  paused: 'text-amber-400',
+  completed: 'text-emerald-400',
+  failed: 'text-red-400',
+};
+
+// Dosya adından nicemleme etiketi (Q4_K_M, UD-Q4_K_XL, IQ4_XXS, BF16 ...)
+const QUANT = /(?:^|[-._])((?:UD-)?(?:[IT]?Q\d(?:_\d+)?(?:_(?:K|XXS|XS|S|M|L|XL|NL))*|BF16|FP?16|F32))(?=[-._]|$)/i;
+// Önce dosya adı, yoksa klasör adı
+const quantOf = (name) =>
+  name.replace(/\.gguf$/i, '').split('/').reverse().map((s) => s.match(QUANT)?.[1]).find(Boolean)?.toUpperCase();
+
+const isActive = (d) => d.status === 'queued' || d.status === 'downloading';
+
+function DownloadRow({ download: d, onPause, onResume, onCancel, onDismiss }) {
   const { t } = useT();
-  const [paused, setPaused] = useState(download.status === 'paused');
-
-  const handlePauseResume = async () => {
-    if (paused) {
-      // Resume not implemented via separate endpoint; re-start download
-      await ggufApi.startDownload(download.model_id, download.filename);
-      setPaused(false);
-    } else {
-      await ggufApi.pauseDownload(download.download_id);
-      setPaused(true);
-    }
-  };
-
-  const handleCancel = async () => {
-    await ggufApi.cancelDownload(download.download_id);
-  };
-
-  const statusColor = {
-    queued: 'text-muted-foreground',
-    downloading: 'text-primary',
-    paused: 'text-warning',
-    completed: 'text-success',
-    failed: 'text-destructive',
-    cancelled: 'text-muted-foreground',
-  }[download.status] || 'text-muted-foreground';
+  const unknown = d.status === 'downloading' && !d.total_bytes; // boyut henüz okunmadı
+  const finished = ['completed', 'failed', 'cancelled'].includes(d.status);
+  const btn = 'p-1 border rounded-md text-muted-foreground hover:bg-secondary shrink-0';
+  const action = (Icon, label, onClick) => (
+    <button onClick={() => onClick(d)} className={btn} title={label} aria-label={label}>
+      <Icon className="h-3 w-3" />
+    </button>
+  );
 
   return (
-    <div className="border p-4 rounded-lg bg-card space-y-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="font-medium">{download.filename}</div>
-          <div className="text-xs text-muted-foreground">{download.model_id}</div>
-        </div>
-        <span className={`text-xs font-medium px-2 py-1 rounded-full border ${statusColor}`}>
-          {download.status in ST ? t(ST[download.status]) : download.status}
-        </span>
+    <div className="space-y-1">
+      <div className="flex items-start gap-2 text-xs">
+        <span className="flex-1 min-w-0 font-medium break-all">{d.filename}</span>
+        {d.status === 'downloading' && action(Pause, t('gh.pause'), onPause)}
+        {(d.status === 'paused' || d.status === 'failed') && action(Play, t('gh.resume'), onResume)}
+        {finished ? action(X, t('gh.dismiss'), onDismiss) : action(X, t('common.cancel'), onCancel)}
       </div>
-
-      <div className="w-full bg-secondary rounded-full h-2">
+      <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+        <span className="break-all">{d.model_id}</span>
+        <span className={STATUS_COLOR[d.status] || ''}>{d.status in ST ? t(ST[d.status]) : d.status}</span>
+        {!unknown && <span>{d.percent.toFixed(1)}%</span>}
+        {d.status === 'downloading' && d.speed_mbps > 0 && <span>{d.speed_mbps.toFixed(1)} MB/s</span>}
+        {d.status === 'downloading' && d.eta_seconds != null && <span>{Math.round(d.eta_seconds)}s</span>}
+        {d.status === 'completed' && <Link to="/farm" className="text-primary">{t('gh.openFarm')}</Link>}
+      </div>
+      <div className="w-full bg-secondary rounded-full h-1">
         <div
-          className={`bg-primary h-2 rounded-full transition-all duration-300`}
-          style={{ width: `${download.percent}%` }}
+          className={`bg-primary h-1 rounded-full transition-all duration-300 ${unknown ? 'animate-pulse opacity-50' : ''}`}
+          style={{ width: unknown ? '100%' : `${d.percent}%` }}
         ></div>
       </div>
-
-      <div className="flex justify-between text-xs text-muted-foreground">
-        <span>{download.percent.toFixed(1)}%</span>
-        <span>
-          {download.speed_mbps.toFixed(1)} MB/s
-        </span>
-        <span>
-          {download.eta_seconds ? Math.round(download.eta_seconds) + 's' : '--'}
-        </span>
-      </div>
-
-      <div className="flex gap-2">
-        {download.status === 'downloading' ? (
-          <button
-            onClick={handlePauseResume}
-            className="flex items-center gap-1 px-3 py-1.5 border rounded-md text-sm text-muted-foreground hover:bg-secondary"
-          >
-            <Pause className="h-3 w-3" /> {paused ? t('gh.resume') : t('gh.pause')}
-          </button>
-        ) : null}
-        {download.status === 'failed' ? (
-          <span className="text-xs text-destructive">{download.error_message}</span>
-        ) : null}
-        <button
-          onClick={handleCancel}
-          className="px-3 py-1.5 border rounded-md text-sm text-muted-foreground hover:bg-secondary"
-        >
-          <X className="h-3 w-3 mr-1" /> {t('common.cancel')}
-        </button>
-      </div>
+      {d.status === 'failed' && <div className="text-xs text-red-400 break-words">{d.error_message}</div>}
     </div>
   );
 }
 
 export default function GGUFHub() {
   const { t, lang } = useT();
+  const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState(null);
-  const [searchedQuery, setSearchedQuery] = useState('');
   const [sort, setSort] = useState('downloads');
   const [fits, setFits] = useState(false);
   const [downloads, setDownloads] = useState([]);
+  const [downloadError, setDownloadError] = useState(null);
   const [selectedRepo, setSelectedRepo] = useState(null);
-  const [repoFiles, setRepoFiles] = useState(null);
+  const [repo, setRepo] = useState({}); // { id, files } | { id, error }
   const [downloading, setDownloading] = useState(false);
+
+  const searchNo = useRef(0); // geç gelen eski yanıtlar yok sayılır
 
   useEffect(() => {
     loadDownloads();
@@ -129,6 +92,30 @@ export default function GGUFHub() {
   useEffect(() => {
     handleSearch();
   }, [sort, fits]);
+
+  // Süren indirme varken listeyi tazele
+  const polling = downloads.some(isActive);
+  useEffect(() => {
+    if (!polling) return;
+    const id = setInterval(loadDownloads, 2000);
+    return () => clearInterval(id);
+  }, [polling]);
+
+  useEffect(() => {
+    if (!selectedRepo) return;
+    let stale = false;
+    setRepo({});
+    ggufApi
+      .hfRepoFiles(selectedRepo)
+      .then((res) => !stale && setRepo({ id: selectedRepo, files: res.data }))
+      .catch((e) => !stale && setRepo({ id: selectedRepo, error: e.response?.data?.detail || t('gh.errFiles') }));
+    const onKey = (e) => e.key === 'Escape' && setSelectedRepo(null);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      stale = true;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [selectedRepo]);
 
   const loadDownloads = async () => {
     try {
@@ -140,252 +127,262 @@ export default function GGUFHub() {
   };
 
   const handleSearch = async () => {
+    const no = ++searchNo.current;
     setLoading(true);
     setSearchError(null);
     try {
       const res = await ggufApi.hfSearch(searchQuery.trim(), null, 20, sort, fits);
-      setSearchResults(res.data.models);
-      setSearchedQuery(searchQuery.trim());
+      if (no === searchNo.current) setSearchResults(res.data.models);
     } catch (e) {
+      if (no !== searchNo.current) return;
       console.error('HF search failed:', e);
       setSearchResults([]);
       setSearchError(e.response?.data?.detail || t('gh.errSearch'));
     } finally {
-      setLoading(false);
+      if (no === searchNo.current) setLoading(false);
     }
   };
 
-  const handleRepoSelect = async (modelId) => {
-    setSelectedRepo(modelId);
-    try {
-      const res = await ggufApi.hfRepoFiles(modelId);
-      setRepoFiles(res.data);
-    } catch (e) {
-      console.error('Failed to load repo files:', e);
-    }
-  };
-
-  const handleDownload = async (modelId, filename) => {
+  // İndir / duraklat / devam / iptal: ortak hata gösterimi ve tazeleme
+  const act = async (request) => {
     setDownloading(true);
+    setDownloadError(null);
     try {
-      const res = await ggufApi.startDownload(modelId, filename);
-      setDownloading(false);
-      await loadDownloads();
+      await request();
     } catch (e) {
-      console.error('Download failed:', e);
-      setDownloading(false);
+      console.error('Download action failed:', e);
+      setDownloadError(e.response?.data?.detail || t('gh.errDownload'));
     }
+    await loadDownloads();
+    setDownloading(false);
   };
+
+  const start = (modelId, filename) => act(() => ggufApi.startDownload(modelId, filename));
+
+  const rows = [...downloads].sort((a, b) => isActive(b) - isActive(a));
+
+  const fileUrl = (filename) => `https://huggingface.co/${selectedRepo}/resolve/main/${hfPath(filename)}`;
+
+  const fileMeta = (name, size, fitsMemory) => (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      {quantOf(name) && <span className="px-1.5 border rounded text-foreground">{quantOf(name)}</span>}
+      {size != null && <span>{(size / 1e9).toFixed(1)} GB</span>}
+      {fitsMemory === false && <span className="text-red-400 font-medium">{t('gh.noMemory')}</span>}
+    </div>
+  );
+
+  const downloadButton = (filename, label) => {
+    const row = rows.find((d) => d.model_id === selectedRepo && d.filename === filename);
+    const busy = row && isActive(row);
+    return (
+      <button
+        onClick={() => start(selectedRepo, filename)}
+        disabled={downloading || busy}
+        className="flex items-center gap-1 shrink-0 px-3 py-1 border rounded-md text-xs text-primary hover:bg-primary/10 disabled:opacity-50"
+      >
+        <Download className="h-3 w-3" /> {busy ? t(ST[row.status]) : label}
+      </button>
+    );
+  };
+
+  const files = repo.id === selectedRepo ? repo.files : null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-3xl font-bold">GGUF Hub</h2>
-          <p className="text-muted-foreground">
-            {t('gh.intro')}
-          </p>
-        </div>
-        <div className="flex gap-2">
+    <div className="flex flex-col gap-4 min-h-[calc(100vh-9.5rem)]">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex gap-2 flex-1 min-w-[min(24rem,100%)]">
+          <input
+            type="text"
+            placeholder={t('gh.searchPlaceholder')}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+            className="flex-1 min-w-0 px-3 py-1.5 border rounded-md text-sm bg-white text-black placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-primary"
+          />
           <button
-            onClick={loadDownloads}
-            className="flex items-center gap-2 px-4 py-2 border rounded-md text-sm hover:bg-secondary"
+            onClick={handleSearch}
+            disabled={loading}
+            className="flex items-center gap-2 px-4 py-1.5 border rounded-md text-sm bg-primary text-primary-foreground disabled:opacity-50"
           >
-            <RefreshCw className="h-4 w-4" /> {t('common.refresh')}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} {t('gh.search')}
           </button>
         </div>
+        <div className="flex flex-wrap gap-1" role="group" aria-label={t('gh.sortBy')}>
+          {['downloads', 'likes', 'createdAt'].map((s) => (
+            <button
+              key={s}
+              onClick={() => setSort(s)}
+              disabled={loading}
+              aria-pressed={sort === s}
+              className={`px-3 py-1 border rounded-full text-xs disabled:opacity-50 ${
+                sort === s ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'
+              }`}
+            >
+              {t(`gh.sort.${s}`)}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center gap-2 text-sm" title={t('gh.fitsHint')}>
+          <input type="checkbox" checked={fits} disabled={loading} onChange={(e) => setFits(e.target.checked)} />
+          {t('gh.fits')}
+        </label>
+        <button
+          onClick={loadDownloads}
+          className="p-2 border rounded-md hover:bg-secondary"
+          title={t('common.refresh')}
+          aria-label={t('common.refresh')}
+        >
+          <RefreshCw className="h-4 w-4" />
+        </button>
       </div>
 
-      {/* Downloads section */}
-      {downloads.length > 0 && (
-        <section className="border rounded-lg p-6 bg-card">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold">{t('gh.queue')}</h3>
-            <span className="text-xs text-muted-foreground">{t('gh.active', { n: downloads.length })}</span>
-          </div>
-          <div className="space-y-2">
-            {downloads.map((d) => (
-              <DownloadProgressBar key={d.download_id} download={d} />
-            ))}
-          </div>
-        </section>
+      {loading ? (
+        <p className="text-muted-foreground">{t('gh.searching')}</p>
+      ) : searchError ? (
+        <p className="text-red-400">{searchError}</p>
+      ) : searchResults.length === 0 ? (
+        <p className="text-muted-foreground">{t('gh.noResults')}</p>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          {searchResults.map((m) => (
+            <div
+              key={m.model_id}
+              onClick={() => setSelectedRepo(m.model_id)}
+              className="min-w-0 border p-3 rounded-lg bg-secondary/40 cursor-pointer hover:border-primary transition-colors space-y-1.5"
+            >
+              <div className="flex items-start gap-2">
+                <button className="flex-1 min-w-0 text-left text-sm font-bold break-words [overflow-wrap:anywhere]">
+                  {m.model_id}
+                </button>
+                <a
+                  href={m.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  title={t('gh.hfPage')}
+                  className="text-primary mt-1"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {[
+                  t('gh.downloadsCount', { n: (m.downloads ?? 0).toLocaleString(locale) }),
+                  t('gh.likes', { n: (m.likes ?? 0).toLocaleString(locale) }),
+                  m.created_at && new Date(m.created_at).toLocaleDateString(locale),
+                ].filter(Boolean).join(' · ')}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {[
+                  t('gh.ggufFiles', { n: m.gguf_files.length }),
+                  m.min_gb != null && (m.min_gb === m.max_gb ? `${m.min_gb} GB` : `${m.min_gb}–${m.max_gb} GB`),
+                ].filter(Boolean).join(' · ')}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {m.tags?.slice(0, 3).map((tag) => (
+                  <span key={tag} className="max-w-full truncate text-xs px-1.5 py-0.5 border rounded text-muted-foreground">
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: HF Search */}
-        <section className="border rounded-lg p-6 bg-card col-span-1 lg:col-span-2">
-          <div className="flex gap-2 mb-6">
-            <input
-              type="text"
-              placeholder={t('gh.searchPlaceholder')}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              className="flex-1 px-4 py-2 border rounded-md text-sm bg-white text-black placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-primary"
+      {(rows.length > 0 || downloadError) && (
+        <div className="sticky bottom-0 mt-auto z-10 max-h-44 overflow-y-auto border rounded-lg bg-card shadow-lg p-3 space-y-2">
+          {downloadError && <p className="text-xs text-red-400">{downloadError}</p>}
+          {rows.map((d) => (
+            <DownloadRow
+              key={d.download_id}
+              download={d}
+              onPause={() => act(() => ggufApi.pauseDownload(d.download_id))}
+              onResume={() => start(d.model_id, d.filename)}
+              onCancel={() => act(() => ggufApi.cancelDownload(d.download_id))}
+              onDismiss={() => act(() => ggufApi.dismissDownload(d.download_id))}
             />
-            <button
-              onClick={handleSearch}
-              disabled={loading}
-              className="px-6 py-2 border rounded-md text-sm bg-primary text-primary-foreground disabled:opacity-50"
-            >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : ''} {t('gh.search')}
-            </button>
-          </div>
+          ))}
+        </div>
+      )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <h3 className="font-semibold">
-              {searchedQuery ? t('gh.results') : t(`gh.sort.${sort}`)}
-            </h3>
-            <div className="flex items-center gap-3 text-sm">
-              <label className="flex items-center gap-2" title={t('gh.fitsHint')}>
-                <input type="checkbox" checked={fits} disabled={loading} onChange={(e) => setFits(e.target.checked)} />
-                {t('gh.fits')}
-              </label>
-              <select
-                aria-label={t('gh.sortBy')}
-                value={sort}
-                disabled={loading}
-                onChange={(e) => setSort(e.target.value)}
-                className="px-2 py-1.5 border rounded-md bg-input"
+      {selectedRepo && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setSelectedRepo(null)} />
+          <aside
+            role="dialog"
+            aria-label={selectedRepo}
+            className="relative flex flex-col w-full sm:w-[28rem] h-full bg-card border-l"
+          >
+            <div className="flex items-start gap-2 p-4 border-b">
+              <h3 className="flex-1 min-w-0 font-semibold [overflow-wrap:anywhere]">{selectedRepo}</h3>
+              <button
+                onClick={() => setSelectedRepo(null)}
+                className="p-1 border rounded-md hover:bg-secondary"
+                title={t('gh.close')}
+                aria-label={t('gh.close')}
               >
-                {['downloads', 'likes', 'createdAt'].map((s) => (
-                  <option key={s} value={s}>{t(`gh.sort.${s}`)}</option>
-                ))}
-              </select>
+                <X className="h-4 w-4" />
+              </button>
             </div>
-          </div>
-
-          <div className="space-y-2">
-            {loading ? (
-              <p className="text-muted-foreground">{t('gh.searching')}</p>
-            ) : searchError ? (
-              <p className="text-destructive">{searchError}</p>
-            ) : searchResults.length === 0 ? (
-              <p className="text-muted-foreground">{t('gh.noResults')}</p>
-            ) : (
-              searchResults.map((m) => (
-                <div
-                  key={m.model_id}
-                  className="border p-3 rounded-md bg-secondary cursor-pointer hover:bg-secondary/50 transition-colors"
-                  onClick={() => handleRepoSelect(m.model_id)}
-                >
-                  <div className="flex justify-between items-start mb-2">
-                    <div className="font-bold flex items-center gap-2">
-                      {m.model_id}
-                      <a
-                        href={m.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        title={t('gh.hfPage')}
-                        className="text-primary"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    </div>
-                    <span className="text-xs text-muted-foreground">{t('gh.downloadsCount', { n: m.downloads?.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US') })}</span>
-                  </div>
-                  <div className="flex gap-1 mb-2">
-                    {m.tags?.slice(0, 3).map((tag) => (
-                      <span key={tag} className="text-xs px-1.5 py-0.5 border rounded text-muted-foreground">
-                        #{tag}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="text-xs text-muted-foreground mb-2">
-                    {[
-                      t('gh.ggufFiles', { n: m.gguf_files.length }),
-                      t('gh.likes', { n: (m.likes ?? 0).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US') }),
-                      m.created_at && new Date(m.created_at).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US'),
-                      m.min_gb != null && (m.min_gb === m.max_gb ? `${m.min_gb} GB` : `${m.min_gb}–${m.max_gb} GB`),
-                    ].filter(Boolean).join(' · ')}
-                  </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleRepoSelect(m.model_id);
-                    }}
-                    className="w-full px-3 py-1.5 border rounded-md text-sm text-primary hover:bg-primary/10"
-                  >
-                    <Folder className="h-3 w-3 mr-1" /> {t('gh.viewFiles')}
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-
-        {/* Right: Repo details + Local models */}
-        <section className="border rounded-lg p-6 bg-card col-span-1 lg:col-span-1 space-y-6">
-          {selectedRepo ? (
-            <>
-              <h3 className="font-semibold">{t('gh.repo', { name: selectedRepo })}</h3>
-              {!repoFiles ? (
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {downloadError && <p className="text-xs text-red-400">{downloadError}</p>}
+              {repo.id === selectedRepo && repo.error ? (
+                <p className="text-red-400">{repo.error}</p>
+              ) : !files ? (
                 <p className="text-muted-foreground">{t('common.loading')}</p>
               ) : (
                 <>
-                  <h4 className="text-sm font-medium mb-2">{t('gh.standalone')}</h4>
-                  <div className="space-y-2 mb-6">
-                    {repoFiles.standalone.length === 0 ? (
+                  <h4 className="text-sm font-medium">{t('gh.standalone')}</h4>
+                  <div className="space-y-2">
+                    {files.standalone.length === 0 ? (
                       <p className="text-xs text-muted-foreground">{t('gh.noStandalone')}</p>
                     ) : (
-                      repoFiles.standalone.map((f) => (
-                        <div
-                          key={f.filename}
-                          className="flex items-center justify-between p-2 bg-secondary rounded text-sm"
-                        >
-                          <span className="truncate">{f.filename}</span>
+                      files.standalone.map((f) => (
+                        <div key={f.filename} className="flex items-center gap-2 p-2 bg-secondary/40 rounded">
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="text-sm [overflow-wrap:anywhere]">{f.filename}</div>
+                            {fileMeta(f.filename, f.size, f.fits)}
+                          </div>
                           <a
-                            href={`https://huggingface.co/${selectedRepo}/resolve/main/${hfPath(f.filename)}`}
+                            href={fileUrl(f.filename)}
                             target="_blank"
                             rel="noreferrer"
                             title={t('gh.directLink')}
-                            className="text-primary mx-2"
+                            className="text-primary"
                           >
                             <ExternalLink className="h-3 w-3" />
                           </a>
-                          <button
-                            onClick={() => handleDownload(selectedRepo, f.filename)}
-                            disabled={downloading}
-                            className="px-3 py-1 border rounded-md text-xs text-primary hover:bg-primary/10 disabled:opacity-50"
-                          >
-                            <Download className="h-3 w-3 mr-1" /> {t('gh.download')}
-                          </button>
+                          {downloadButton(f.filename, t('gh.download'))}
                         </div>
                       ))
                     )}
                   </div>
 
-                  {repoFiles.split_groups.length > 0 && (
+                  {files.split_groups.length > 0 && (
                     <>
-                      <h4 className="text-sm font-medium mb-2">{t('gh.sharded')}</h4>
-                      <div className="space-y-2 mb-6">
-                        {repoFiles.split_groups.map((g) => (
-                          <div key={g.base} className="border p-2 rounded-md bg-secondary">
-                            <div className="font-bold text-sm mb-1">{g.base}</div>
-                            <div className="text-xs text-muted-foreground mb-2">
-                              {t('gh.parts', { n: g.parts.length })}
-                            </div>
-                            <div className="space-y-1 mb-2">
+                      <h4 className="text-sm font-medium">{t('gh.sharded')}</h4>
+                      <div className="space-y-2">
+                        {files.split_groups.map((g) => (
+                          <div key={g.base} className="p-2 rounded-md bg-secondary/40 space-y-2">
+                            <div className="font-bold text-sm [overflow-wrap:anywhere]">{g.base}</div>
+                            <div className="text-xs text-muted-foreground">{t('gh.parts', { n: g.parts.length })}</div>
+                            {fileMeta(g.base, g.size, g.fits)}
+                            <div className="space-y-1">
                               {g.parts.map((p) => (
                                 <a
                                   key={p.filename}
-                                  href={`https://huggingface.co/${selectedRepo}/resolve/main/${hfPath(p.filename)}`}
+                                  href={fileUrl(p.filename)}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="flex items-center gap-1 text-xs text-primary truncate"
+                                  title={t('gh.directLink')}
+                                  className="flex items-center gap-1 text-xs text-primary [overflow-wrap:anywhere]"
                                 >
-                                  <ExternalLink className="h-3 w-3 shrink-0" /> {p.filename}
+                                  <ExternalLink className="h-3 w-3 shrink-0" /> <span className="min-w-0">{p.filename}</span>
                                 </a>
                               ))}
                             </div>
-                            <button
-                              onClick={() => handleDownload(selectedRepo, g.parts[0].filename)}
-                              disabled={downloading}
-                              className="w-full px-3 py-1 border rounded-md text-xs text-primary hover:bg-primary/10 disabled:opacity-50"
-                            >
-                              <Download className="h-3 w-3 mr-1" /> {t('gh.startPart1')}
-                            </button>
+                            {downloadButton(g.parts[0].filename, t('gh.download'))}
                           </div>
                         ))}
                       </div>
@@ -393,18 +390,10 @@ export default function GGUFHub() {
                   )}
                 </>
               )}
-              <button
-                onClick={() => setSelectedRepo(null)}
-                className="w-full px-4 py-2 border rounded-md text-sm text-muted-foreground hover:bg-secondary"
-              >
-                <X className="h-3 w-3 mr-1" /> {t('gh.close')}
-              </button>
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t('gh.pickRepo')}</p>
-          )}
-        </section>
-      </div>
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

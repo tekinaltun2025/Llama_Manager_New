@@ -2,7 +2,6 @@
 import asyncio
 import os
 import re
-import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
@@ -39,7 +38,6 @@ class RepoFilesResponse(BaseModel):
 class DownloadRequest(BaseModel):
     model_id: str
     filename: str
-    target_dir: Optional[str] = None
 
 
 class DownloadResponse(BaseModel):
@@ -161,30 +159,32 @@ async def search_hf_models(req: HFSearchRequest):
 @router.get("/hf/repo/{model_id:path}", response_model=RepoFilesResponse)
 async def list_repo_files(model_id: str):
     """List .gguf files in a HF repo, detecting split/sharded groups."""
-    files = hf_downloader.list_repo_gguf_files(model_id)
+    try:
+        files = await asyncio.to_thread(hf_downloader.list_repo_gguf_files, model_id)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=L(f"Could not list the repository files: {e}",
+                                                      f"Depo dosyaları listelenemedi: {e}"))
     return RepoFilesResponse(**files)
 
 
 @router.post("/download", response_model=DownloadResponse)
 async def start_download(req: DownloadRequest):
-    """Start downloading a GGUF file from Hugging Face."""
-    download_id = str(uuid.uuid4())
-    progress = hf_downloader.start_download(
-        download_id=download_id,
-        model_id=req.model_id,
-        filename=req.filename,
-        target_dir=req.target_dir,
-    )
-    return DownloadResponse(download_id=download_id, status=progress.status)
+    """Start downloading a GGUF file (all parts of a split model) from Hugging Face."""
+    try:
+        download_id = hf_downloader.start_download(req.model_id, req.filename)
+    except FileExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return DownloadResponse(download_id=download_id, status=hf_downloader.downloads[download_id].status)
 
 
 @router.get("/downloads", response_model=List[DownloadProgressResponse])
 async def list_downloads():
     """List all active/completed downloads."""
-    downloads = hf_downloader.list_downloads()
     return [
         DownloadProgressResponse(
-            download_id=d.model_id + "_" + d.filename,  # stable id
+            download_id=download_id,  # duraklat/iptal bu anahtarı bekler
             model_id=d.model_id,
             filename=d.filename,
             total_bytes=d.total_bytes,
@@ -196,14 +196,14 @@ async def list_downloads():
             start_time=d.start_time.isoformat() if d.start_time else None,
             error_message=d.error_message,
         )
-        for d in downloads
+        for download_id, d in hf_downloader.downloads.items()
     ]
 
 
 @router.post("/downloads/{download_id}/pause")
 async def pause_download(download_id: str):
     """Pause an in-progress download."""
-    ok = hf_downloader.pause_download(download_id)
+    ok = await hf_downloader.pause_download(download_id)
     if not ok:
         raise HTTPException(status_code=404, detail=L("Download not found", "İndirme bulunamadı"))
     return {"status": "paused"}
@@ -212,7 +212,15 @@ async def pause_download(download_id: str):
 @router.post("/downloads/{download_id}/cancel")
 async def cancel_download(download_id: str):
     """Cancel a download."""
-    ok = hf_downloader.cancel_download(download_id)
+    ok = await hf_downloader.cancel_download(download_id)
     if not ok:
         raise HTTPException(status_code=404, detail=L("Download not found", "İndirme bulunamadı"))
     return {"status": "cancelled"}
+
+
+@router.delete("/downloads/{download_id}")
+async def dismiss_download(download_id: str):
+    """Remove a finished, failed or cancelled download from the list."""
+    if not hf_downloader.dismiss_download(download_id):
+        raise HTTPException(status_code=409, detail=L("This download cannot be removed now", "Bu indirme şu an kaldırılamaz"))
+    return {"status": "removed"}

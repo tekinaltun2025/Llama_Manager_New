@@ -45,6 +45,7 @@ export const ggufApi = {
   listDownloads: () => api.get('/gguf/downloads'),
   pauseDownload: (downloadId) => api.post(`/gguf/downloads/${downloadId}/pause`),
   cancelDownload: (downloadId) => api.post(`/gguf/downloads/${downloadId}/cancel`),
+  dismissDownload: (downloadId) => api.delete(`/gguf/downloads/${downloadId}`),
 };
 
 // Hardware API

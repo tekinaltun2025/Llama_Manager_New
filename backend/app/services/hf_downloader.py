@@ -2,20 +2,65 @@
 import asyncio
 import os
 import re
+import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import httpx
 import psutil
-from huggingface_hub import HfApi, list_repo_files
-from huggingface_hub.utils import HfHubHTTPError
+from huggingface_hub import HfApi, hf_hub_url
+from huggingface_hub.utils import HfHubHTTPError, build_hf_headers
 
 from app.config import settings
+from app.i18n import L
 from app.services.gguf_metadata import is_listable_model
 
 FIT_RAM_SHARE = 0.75  # gerisi sistem, uygulamalar ve bağlam için
+SPLIT = re.compile(r"^(.+)-(\d{5})-of-(\d{5})(\.gguf)$", re.I)
+ACTIVE = ("queued", "downloading")
+RETRIES = 5
+
+
+def _dest(filename: str) -> str:
+    """Modeller klasörünün üst düzeyindeki hedef; uzantı küçük harf (Çiftlik yalnızca .gguf listeler)."""
+    return os.path.join(settings.MODELS_DIR, os.path.basename(filename)[:-5] + ".gguf")
+
+
+def _taken(path: str) -> str:
+    return L(f"Already in the models folder: {os.path.basename(path)}",
+             f"Modeller klasöründe zaten var: {os.path.basename(path)}")
+
+
+def _size(path: str) -> int:
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
+async def _settle(job):
+    """Disk işi bitmeden dönmez (iptal gelse de): sonraki işçi aynı dosyaya karışmasın."""
+    cancelled = False
+    while not job.done():
+        try:
+            await asyncio.wait({job})
+        except asyncio.CancelledError:
+            cancelled = True
+    if cancelled:
+        raise asyncio.CancelledError
+    return job.result()
+
+
+def _remove(paths):
+    for p in paths:
+        try:
+            os.unlink(p)
+        except FileNotFoundError:
+            pass
 
 
 @dataclass
@@ -30,7 +75,8 @@ class DownloadProgress:
     status: str = "queued"  # queued, downloading, paused, completed, failed, cancelled
     start_time: Optional[datetime] = None
     error_message: Optional[str] = None
-    temp_path: Optional[str] = None
+    files: List[str] = field(default_factory=list)  # depodaki adlar (parçalıysa tümü)
+    partials: List[str] = field(default_factory=list)  # yarım dosyaların yolları
 
 
 class HFDownloader:
@@ -41,7 +87,8 @@ class HFDownloader:
         self._sizes: Dict[tuple, tuple] = {}
         self.downloads: Dict[str, DownloadProgress] = {}  # download_id -> progress
         self._tasks: Dict[str, asyncio.Task] = {}
-        self._download_dir = settings.MODELS_DIR
+        self._locks: Dict[str, asyncio.Lock] = {}  # aynı kayıtta tek işçi dosyaya dokunur
+        self._transport: Optional[httpx.AsyncBaseTransport] = None  # testler için
 
     def search_gguf_models(
         self,
@@ -123,15 +170,17 @@ class HFDownloader:
 
     def list_repo_gguf_files(self, model_id: str) -> List[Dict[str, Any]]:
         """List all .gguf files in a specific HF repo."""
-        try:
-            files = list_repo_files(model_id)
-        except Exception:
-            return []
+        files = self.api.model_info(model_id, files_metadata=True, timeout=10).siblings or []
 
         gguf_files = []
         for f in files:
-            if f.lower().endswith(".gguf"):
-                gguf_files.append({"filename": f})
+            if f.rfilename.lower().endswith(".gguf"):
+                gguf_files.append({"filename": f.rfilename, "size": f.size})
+
+        limit = psutil.virtual_memory().total * FIT_RAM_SHARE
+
+        def fits(size):  # boyut bilinmiyorsa None
+            return size <= limit if size else None
 
         # Detect split/sharded GGUF files (00001-of-00003.gguf pattern)
         split_groups: Dict[str, List[Dict[str, Any]]] = {}
@@ -139,105 +188,214 @@ class HFDownloader:
 
         for f in gguf_files:
             name = f["filename"]
-            import re
-            match = re.match(r"(.+)-(\d{5})-of-(\d{5})\.gguf$", name)
+            match = SPLIT.match(name)
             if match:
                 base = match.group(1)
                 split_groups.setdefault(base, []).append(f)
             else:
                 standalone.append(f)
 
+        groups = []
+        for base, parts in split_groups.items():
+            sizes = [p["size"] for p in parts]
+            size = sum(sizes) if all(sizes) else None
+            groups.append({
+                "base": base,
+                "parts": sorted(parts, key=lambda x: x["filename"]),
+                "size": size,
+                "fits": fits(size),
+            })
+
         return {
-            "standalone": standalone,
-            "split_groups": [
-                {"base": base, "parts": sorted(parts, key=lambda x: x["filename"])}
-                for base, parts in split_groups.items()
-            ],
+            "standalone": [{**f, "fits": fits(f["size"])} for f in standalone],
+            "split_groups": groups,
         }
 
-    def start_download(
-        self,
-        download_id: str,
-        model_id: str,
-        filename: str,
-        target_dir: Optional[str] = None,
-    ) -> DownloadProgress:
-        """Start (or resume) a download. Returns progress tracker."""
-        target = target_dir or self._download_dir
-        os.makedirs(target, exist_ok=True)
-        target_path = os.path.join(target, filename)
+    def start_download(self, model_id: str, filename: str) -> str:
+        """İndirmeyi başlatır ya da kaldığı yerden sürdürür; kayıt kimliğini döndürür.
 
-        progress = DownloadProgress(
-            model_id=model_id,
-            filename=filename,
-            total_bytes=0,
-            downloaded_bytes=0,
-            status="queued",
-            start_time=datetime.now(),
-            temp_path=target_path + ".partial",
-        )
+        Parçalı modelde tüm parçalar tek kayıttır. Arada `await` yoktur: art arda iki istek iki işçi açamaz.
+        ValueError: geçersiz ad. FileExistsError: hedef dolu ya da başka bir indirme aynı adı yazıyor."""
+        if (not re.fullmatch(r"[\w.-]+(/[\w.-]+)?", model_id) or not filename.lower().endswith(".gguf")
+                or filename.startswith("/") or ".." in filename.split("/") or ".." in model_id
+                or os.path.basename(filename).startswith(".")):
+            raise ValueError(L("Invalid model file name", "Geçersiz model dosyası adı"))
+        m = SPLIT.match(filename)
+        files = [f"{m[1]}-{i:05d}-of-{m[3]}{m[4]}" for i in range(1, int(m[3]) + 1)] if m else [filename]
+        if not files:
+            raise ValueError(L("Invalid model file name", "Geçersiz model dosyası adı"))
+
+        old_id = next((k for k, d in self.downloads.items() if d.model_id == model_id and d.filename == files[0]), None)
+        old = self.downloads.get(old_id)
+        if old and old.status in ACTIVE:
+            return old_id
+
+        dests = {_dest(f) for f in files}
+        # Parçalıda bir kısmı varsa işçi boyutlarına bakar (yalnızca eksikler iner)
+        if all(os.path.lexists(p) for p in dests):
+            raise FileExistsError(_taken(_dest(files[0])))
+        for k, d in self.downloads.items():
+            if k != old_id and d.status in (*ACTIVE, "paused") and dests & {_dest(f) for f in d.files}:
+                raise FileExistsError(L("Another download is writing a file with the same name",
+                                        "Başka bir indirme aynı adlı dosyayı yazıyor"))
+
+        download_id = old_id or str(uuid.uuid4())
+        progress = DownloadProgress(model_id=model_id, filename=files[0], total_bytes=0, start_time=datetime.now(),
+                                    files=files, partials=old.partials if old else [])
         self.downloads[download_id] = progress
+        lock = self._locks.setdefault(download_id, asyncio.Lock())
+        self._tasks[download_id] = asyncio.create_task(self._download(progress, lock))
+        return download_id
 
-        self._tasks[download_id] = asyncio.create_task(
-            self._download_file(download_id, model_id, filename, target_path, progress)
-        )
-        return progress
+    async def _download(self, progress: DownloadProgress, lock: asyncio.Lock) -> None:
+        # İptal (CancelledError) yakalanmaz: durumu pause/cancel yazar
+        async with lock:
+            try:
+                await self._run(progress)
+            except Exception as exc:
+                if progress.status == "downloading":
+                    progress.status = "failed"
+                    progress.error_message = str(exc) or type(exc).__name__
+            progress.speed_mbps, progress.eta_seconds = 0.0, None
 
-    async def _download_file(
-        self,
-        download_id: str,
-        model_id: str,
-        filename: str,
-        target_path: str,
-        progress: DownloadProgress,
-    ) -> None:
-        from huggingface_hub import hf_hub_download
+    async def _run(self, progress: DownloadProgress) -> None:
+        progress.status = "downloading"
+        info = await asyncio.to_thread(self.api.model_info, progress.model_id, files_metadata=True, timeout=10)
+        repo = {s.rfilename: s for s in info.siblings or []}
+        missing = [f for f in progress.files if f not in repo or repo[f].size is None]
+        if missing:
+            raise ValueError(f"Not found in repository: {missing[0]}")
+        sizes = [repo[f].size for f in progress.files]
+        dests = [_dest(f) for f in progress.files]
+        # Zaten duran parça, boyutu tutuyorsa inmiş sayılır; tutmuyorsa üzerine yazılmaz
+        have = [os.path.lexists(d) for d in dests]
+        for dest, size, exists in zip(dests, sizes, have):
+            if exists and _size(dest) != size:
+                raise FileExistsError(_taken(dest))
+        # Ad dosyanın içeriğine bağlı: başka depo ya da yeni sürüm eski yarım dosyaya eklenemez
+        partials = [f"{d}.{str(repo[f].blob_id)[:12]}.part" for f, d in zip(progress.files, dests)]
+        self._discard(progress, set(progress.partials) - set(partials))
+        progress.partials = [p for p, exists in zip(partials, have) if not exists]
+        progress.total_bytes = sum(sizes)
+        os.makedirs(settings.MODELS_DIR, exist_ok=True)
 
-        try:
-            progress.status = "downloading"
-            progress.start_time = datetime.now()
+        done = [size if exists else _size(p) for p, size, exists in zip(partials, sizes, have)]
+        self._report(progress, sum(done))
+        session = [0, time.monotonic()]  # bu oturumda gelen bayt, başlangıç
+        async with httpx.AsyncClient(follow_redirects=True, timeout=30, transport=self._transport) as client:
+            for i, (name, part, size) in enumerate(zip(progress.files, partials, sizes)):
+                if have[i]:
+                    continue
+                url = hf_hub_url(progress.model_id, name, revision=info.sha)
+                await self._fetch(client, url, part, size, progress, sum(done[:i]) + sum(done[i + 1:]), session)
+                done[i] = size
 
-            # Run blocking hf_hub_download in a thread pool
-            loop = asyncio.get_event_loop()
-            result = await loop.run_in_executor(
-                None,
-                lambda: hf_hub_download(
-                    repo_id=model_id,
-                    filename=filename,
-                    local_dir=target_path.rsplit("/", 1)[0] if "/" in target_path else ".",
-                    local_dir_use_symlinks=False,
-                    resume_download=True,
-                ),
-            )
+        # Hepsi indi; arada `await` yok. 1. parça en son: liste yarım model göstermesin
+        for dest, size, exists in zip(dests, sizes, have):
+            if exists and _size(dest) != size:
+                raise FileNotFoundError(f"File changed during the download: {os.path.basename(dest)}")
+            if not exists and os.path.lexists(dest):
+                raise FileExistsError(_taken(dest))
+        for part, dest, exists in reversed(list(zip(partials, dests, have))):
+            if not exists:
+                os.rename(part, dest)
+        progress.partials = []
+        self._report(progress, progress.total_bytes)
+        progress.status = "completed"
 
-            progress.status = "completed"
-            progress.percent = 100.0
-            progress.downloaded_bytes = progress.total_bytes
-        except Exception as exc:
-            progress.status = "failed"
-            progress.error_message = str(exc)
+    async def _fetch(self, client, url, part, size, progress, others, session) -> None:
+        """Bir dosyayı `part` içine indirir; var olan baytlardan Range ile sürdürür."""
+        failures, best = 0, _size(part)
+        while True:
+            offset = _size(part)
+            if offset == size:
+                return
+            if offset > size:
+                offset = 0
+            headers = {**build_hf_headers(), "Accept-Encoding": "identity"}
+            if offset:
+                headers["Range"] = f"bytes={offset}-"
+            received = 0
+            try:
+                # httpx başka sunucuya yönlendirmede Authorization başlığını düşürür
+                async with client.stream("GET", url, headers=headers) as r:
+                    r.raise_for_status()
+                    if r.status_code == 206 and not r.headers.get("content-range", "").startswith(f"bytes {offset}-"):
+                        raise ValueError("Server returned the wrong byte range")
+                    if r.status_code != 206:
+                        offset = 0  # sunucu Range'i yok saydı: baştan
+                    with open(part, "ab" if offset else "wb") as f:
+                        async for chunk in r.aiter_bytes():
+                            if offset + received + len(chunk) > size:
+                                f.close()
+                                _remove([part])
+                                raise ValueError("Server sent more data than expected")
+                            # Disk yavaşsa yazma bekletir; paneli dondurmasın
+                            await _settle(asyncio.get_running_loop().run_in_executor(None, f.write, chunk))
+                            received += len(chunk)
+                            session[0] += len(chunk)
+                            self._report(progress, others + offset + received, session)
+                if offset + received == size:
+                    return
+                raise httpx.RemoteProtocolError("Download ended early")
+            except httpx.TransportError:
+                # Sayaç yalnızca önceki en ileri noktayı geçince sıfırlanır
+                saved = _size(part)
+                failures, best = (1, saved) if saved > best else (failures + 1, best)
+                if failures >= RETRIES:
+                    raise
+                await asyncio.sleep(failures)
 
-    def pause_download(self, download_id: str) -> bool:
-        if download_id in self._tasks:
-            self._tasks[download_id].cancel()
-            if download_id in self.downloads:
-                self.downloads[download_id].status = "paused"
-            return True
-        return False
+    @staticmethod
+    def _report(progress, done, session=None) -> None:
+        progress.downloaded_bytes = done
+        progress.percent = done / progress.total_bytes * 100 if progress.total_bytes else 0.0
+        if session and (elapsed := time.monotonic() - session[1]) > 0:
+            rate = session[0] / elapsed
+            progress.speed_mbps = rate / 1e6
+            progress.eta_seconds = max(progress.total_bytes - done, 0) / rate if rate else None
 
-    def cancel_download(self, download_id: str) -> bool:
-        if download_id in self._tasks:
-            self._tasks[download_id].cancel()
-            if download_id in self.downloads:
-                self.downloads[download_id].status = "cancelled"
-            return True
-        return False
+    def _stop(self, download_id: str, status: str) -> set:
+        """Durumu hemen yazar (araya giren istekler bunu görür), sonra işçiyi iptal eder."""
+        d = self.downloads[download_id]
+        d.status, d.speed_mbps, d.eta_seconds = status, 0.0, None
+        task = self._tasks.get(download_id)
+        if not task or task.done():
+            return set()
+        task.cancel()
+        return {task}
 
-    def get_progress(self, download_id: str) -> Optional[DownloadProgress]:
-        return self.downloads.get(download_id)
+    def _discard(self, progress: DownloadProgress, paths) -> None:
+        """Yarım dosyaları siler; süren ya da duraklatılmış başka bir indirmenin kullandığı adlara dokunmaz."""
+        used = tuple(_dest(f) + "." for d in self.downloads.values()
+                     if d is not progress and d.status in (*ACTIVE, "paused") for f in d.files)
+        _remove(p for p in paths if not p.startswith(used))
 
-    def list_downloads(self) -> List[DownloadProgress]:
-        return list(self.downloads.values())
+    async def pause_download(self, download_id: str) -> bool:
+        d = self.downloads.get(download_id)
+        if d and d.status in ACTIVE and (task := self._stop(download_id, "paused")):
+            await asyncio.wait(task)
+        return bool(d)
+
+    async def cancel_download(self, download_id: str) -> bool:
+        d = self.downloads.get(download_id)
+        if d and d.status != "completed":
+            task = self._stop(download_id, "cancelled")
+            self._discard(d, d.partials)  # beklemeden: ardından gelen başlatma temiz başlar
+            if task:
+                await asyncio.wait(task)
+        return bool(d)
+
+    def dismiss_download(self, download_id: str) -> bool:
+        """Bitmiş, başarısız ya da iptal edilmiş kaydı listeden siler (yarım dosyalarıyla)."""
+        d = self.downloads.get(download_id)
+        if not d or d.status in (*ACTIVE, "paused"):
+            return False
+        self._discard(d, d.partials)
+        del self.downloads[download_id]
+        self._tasks.pop(download_id, None)
+        self._locks.pop(download_id, None)
+        return True
 
 
 hf_downloader = HFDownloader()

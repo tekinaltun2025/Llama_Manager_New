@@ -2,6 +2,18 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.28 — 2026-12-27
+
+### Changed
+- GGUF Hub: compact layout with a result card grid, a file drawer per repository and a sticky download strip.
+- Downloads are saved directly in the models folder.
+
+### Fixed
+- Pause and cancel really stop a download; resume continues the partial file.
+- Split models download all parts; a partly downloaded model stays hidden.
+- Progress, speed and time left are shown. Finished and failed rows can be removed.
+- A broken server response can no longer make a download retry forever.
+
 ## 1.0.27 — 2026-12-27
 
 ### Changed
