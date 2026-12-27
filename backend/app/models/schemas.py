@@ -67,13 +67,8 @@ class LlamaServerParams(BaseModel):
     type_k: Optional[str] = None
     type_v: Optional[str] = None
 
-    # Speculative decoding
-    n_draft: int = 0
-    speculative: Optional[str] = None
-
     # LoRA
     lora_adapter: Optional[str] = None
-    lora_base: Optional[str] = None
 
     # Vision / mmproj
     mmproj: Optional[str] = None
@@ -95,6 +90,15 @@ class LoadModelRequest(BaseModel):
     params: LlamaServerParams = Field(default_factory=LlamaServerParams)
     # Bellek denetimini atla ("Yine de başlat")
     force: bool = False
+
+
+class EstimateRequest(BaseModel):
+    model_path: str
+    n_ctx: int = 4096
+    mmproj_path: Optional[str] = None
+    n_parallel: int = 1
+    type_k: Optional[str] = None
+    type_v: Optional[str] = None
 
 
 class ActiveModelProcess(BaseModel):

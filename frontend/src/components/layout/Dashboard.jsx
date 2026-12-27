@@ -4,7 +4,6 @@ import {
   Cpu,
   Home,
   MessageSquare,
-  Layout,
   Settings,
   BarChart3,
   Boxes,
@@ -19,14 +18,15 @@ import { useModelStore } from '@/store';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import TerminalDrawer from './TerminalDrawer';
 import { useT } from '@/lib/i18n';
+import { usePoll } from '@/hooks/usePoll';
+import { healthApi } from '@/lib/api';
 
 const navigation = [
   { name: 'nav.home', href: '/', icon: Home },
-  { name: 'nav.ggufHub', href: '/hub', icon: Search },
   { name: 'nav.farm', href: '/farm', icon: Server },
   { name: 'nav.runner', href: '/runner', icon: Cpu },
+  { name: 'nav.ggufHub', href: '/hub', icon: Search },
   { name: 'nav.playground', href: '/playground', icon: MessageSquare },
-  { name: 'nav.arena', href: '/arena', icon: Layout },
   { name: 'nav.quantize', href: '/quantize', icon: Boxes },
   { name: 'nav.settings', href: '/settings', icon: Settings },
 ];
@@ -36,6 +36,11 @@ export default function Dashboard({ children, authRequired, onLogout }) {
   const { setActiveProcesses, hardware, setHardware } = useModelStore();
   const location = useLocation();
   const { t, lang, setLang } = useT();
+  const [online, setOnline] = useState(null); // null: henüz yanıt yok
+  usePoll(
+    () => healthApi.check().then((r) => setOnline(r.data.status === 'online'), () => setOnline(false)),
+    5000
+  );
 
   // WS: Processes
   useWebSocket('/ws/processes', (data) => {
@@ -143,10 +148,12 @@ export default function Dashboard({ children, authRequired, onLogout }) {
                     </button>
                   ))}
                 </div>
-                <button className="hidden px-3 py-1.5 border rounded-md text-sm hover:bg-accent sm:flex items-center gap-2 transition-colors">
-                  <Power className="h-4 w-4 text-emerald-400" />
-                  <span className="hidden sm:inline">{t('dash.engineOnline')}</span>
-                </button>
+                {online !== null && (
+                  <div role="status" className="hidden px-3 py-1.5 text-sm sm:flex items-center gap-2">
+                    <Power className={`h-4 w-4 ${online ? 'text-emerald-400' : 'text-destructive'}`} />
+                    <span>{t(online ? 'dash.engineOnline' : 'dash.engineOffline')}</span>
+                  </div>
+                )}
                 {authRequired && (
                   <button
                     onClick={onLogout}
@@ -161,7 +168,7 @@ export default function Dashboard({ children, authRequired, onLogout }) {
             </div>
           </div>
 
-          <main className="flex-1 relative overflow-y-auto focus:outline-none scrollbar-thin scrollbar-thumb-border">
+          <main className="flex-1 relative overflow-y-auto focus:outline-none">
             <div className="py-6 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">{children}</div>
           </main>
         </div>
@@ -176,7 +183,7 @@ export default function Dashboard({ children, authRequired, onLogout }) {
 function SidebarContent({ currentPath }) {
   const { t } = useT();
   return (
-    <div className="flex flex-col flex-grow pt-5 pb-4 overflow-y-auto scrollbar-none">
+    <div className="flex flex-col flex-grow pt-5 pb-4 overflow-y-auto">
       <div className="flex items-center flex-shrink-0 px-4 mb-8">
         <div>
           <h1 className="text-xl font-black tracking-tighter text-foreground">

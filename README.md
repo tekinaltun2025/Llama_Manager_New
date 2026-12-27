@@ -5,19 +5,19 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.29** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.30** — see [CHANGELOG.md](CHANGELOG.md).
 
-| Farm (one-click model farm) | Runner Control |
+| Farm (one-click model farm) | Advanced start |
 |---|---|
-| ![Farm](docs/farm.jpg) | ![Runner Control](docs/runner-control.jpg) |
+| ![Farm](docs/farm.jpg) | ![Advanced start](docs/runner-control.jpg) |
 
 | GGUF Hub | Playground |
 |---|---|
 | ![GGUF Hub](docs/hub.jpg) | ![Playground](docs/playground.png) |
 
-| Runner Control (launch flags) |
+| Advanced start (launch flags) |
 |---|
-| ![Runner Control flags](docs/runner.png) |
+| ![Advanced start flags](docs/runner.png) |
 
 ```
 ┌──────────────┐   HTTP/SSE/WS    ┌───────────────┐   spawn / kill   ┌──────────────────┐
@@ -40,12 +40,11 @@ page for the whole box, no Ollama, no re-packaging of inference.
 |---|---|
 | **Languages** | English (default) and Turkish; `EN \| TR` switch in the top bar, remembered per browser. The API follows the `X-Lang` header |
 | **Home** | CPU/GPU/RAM tiles, memory bar, loaded models with live and peak tokens/s, speed and daily token charts, API addresses |
-| **Farm** | One page for a whole local "model farm": start/stop cards for llama-swap models, speech (STT/TTS) and ComfyUI services, a per-card model picker, a stacked memory bar showing what holds the RAM, a free-memory check before every start, and one-click layouts (daily, deep review, media, stop all). Models started in Runner Control show up on their card and can be stopped from there |
-| **Runner Control** | Start/stop/restart any `.gguf` with full flag control (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), command preview before launch, saved launch presets (apply/save/delete), a free-memory check before every start. With systemd, models run as separate `llama-runner-<port>` user units and survive a panel restart |
-| **GGUF Hub** | Browse local models with metadata, see the most-downloaded GGUF repos on Hugging Face or search by name (with direct links), download single or sharded GGUF with progress/pause/cancel |
-| **Playground** | Streaming chat (SSE) against any loaded model, including ready Farm/NPU models, reasoning (`reasoning_content`) in a collapsible panel, per-request sampling, thinking on/off |
-| **Arena** | Same prompt to two models in parallel — tokens/s, prompt tokens/s, elapsed time, answer similarity, speedup winner |
-| **Quantize & Bench** | `llama-quantize` jobs and `llama-bench` runs as background jobs with live output, cancel, device list |
+| **Farm** | One page for a whole local "model farm": start/stop cards for llama-swap models, speech (STT/TTS) and ComfyUI services, a per-card model picker, a stacked memory bar showing what holds the RAM, a free-memory check before every start (the estimate is shown on closed cards), an optional "restart if it drops" switch per chat model that has no idle timeout, and one-click layouts (daily, deep review, media, stop all). Models started in Advanced start show up on their card and can be stopped from there |
+| **Advanced start** | Start/stop/restart any `.gguf` with full flag control (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), command preview before launch, saved launch presets (apply/save/delete), a memory estimate (file size and context) and a free-memory check before every start. With systemd, models run as separate `llama-runner-<port>` user units and survive a panel restart |
+| **GGUF Hub** | See the most-downloaded GGUF repos on Hugging Face or search by name (with direct links), download single or sharded GGUF with progress/pause/cancel. Free disk space is checked first; the download list survives a panel restart and unfinished ones can be resumed |
+| **Playground** | Streaming chat (SSE) against any loaded model, including ready Farm/NPU models, reasoning (`reasoning_content`) in a collapsible panel, per-request sampling, thinking on/off. Compare mode sends the same prompt to two models in parallel — tokens/s, prompt tokens/s, elapsed time, answer similarity, speedup winner |
+| **Quantize & Bench** | `llama-quantize` jobs and `llama-bench` runs as background jobs with live output, cancel, device list. An existing file is never overwritten and a cancelled job leaves no partial file |
 | **Telemetry** | CPU, RAM, GPU util/temperature and VRAM (or UMA/GTT on APUs) over WebSocket |
 | **Live terminal** | `llama-server` stdout/stderr streamed into a drawer, per process |
 
@@ -92,7 +91,7 @@ second server and no CORS to configure.
 | `./start.sh --dev` | Backend on `:8001` + Vite dev server on `:5173` (HMR, proxied `/api` and `/ws`) |
 | `./start.sh --build` | Only rebuild the frontend |
 | `PORT=8080 ./start.sh` | Use another port |
-| `Ctrl+C` | Stops the backend and every `llama-server` it started |
+| `Ctrl+C` | Stops the backend. Models in their own systemd unit keep running; without systemd every `llama-server` it started stops too |
 
 The script creates `backend/venv` and installs `frontend/node_modules` on first run.
 
@@ -104,6 +103,9 @@ cd backend && python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 # in another shell, only for development:
 cd frontend && npm install && npm run dev
 ```
+
+For the Vite dev server also set `CORS_ORIGINS=["http://localhost:5173","http://127.0.0.1:5173"]` in
+`backend/.env` (`./start.sh --dev` does this for you).
 
 ## Configuration
 
@@ -120,6 +122,7 @@ Copy `backend/.env.example` to `backend/.env` and edit:
 | `LLAMA_SERVER_PORT_START` | `9001` | First port handed to a model process |
 | `PORT` | `8001` | Backend/UI port |
 | `TELEMETRY_INTERVAL` | `5` | Telemetry sampling, seconds |
+| `CORS_ORIGINS` | `[]` | Other sites allowed to call the API (JSON list) |
 
 Current values are surfaced to the UI at `GET /api/config` (see the Settings page).
 
@@ -146,13 +149,16 @@ All endpoints are under `/api`. Interactive docs: `http://127.0.0.1:8001/docs`.
 |---|---|---|
 | `GET` | `/api/health`, `/api/config` | Liveness, effective configuration |
 | `GET` | `/api/gguf/models` | Local GGUF files (+ metadata) |
+| `GET`, `POST` | `/api/models/hidden`, `/hidden/restore` | Models removed from the list, and showing one again |
 | `POST` | `/api/gguf/hf/search` | Search Hugging Face for GGUF repos |
 | `POST` | `/api/gguf/download` | Queue a download (pause/cancel available) |
 | `GET` | `/api/usage` | Live and peak tokens/s, 10-minute speed series, daily token and request totals |
 | `GET` | `/api/farm/status` | Farm cards, running models, memory slices |
 | `POST` | `/api/farm/{id}/start`, `/stop`, `/model` | Start / stop a card, pick its model |
+| `POST` | `/api/farm/{id}/auto-restart` | Bring a chat model back if it drops (`{"on": true}`) |
 | `POST` | `/api/farm/preset/{name}` | Apply a one-click layout |
 | `POST` | `/api/runner/load` | Start a model |
+| `POST` | `/api/runner/estimate` | Memory needed for a model and context, against free memory (GiB) |
 | `POST` | `/api/runner/preview` | Build the command without running it |
 | `POST` | `/api/runner/unload/{model}`, `/restart/{model}` | Stop / restart |
 | `GET` | `/api/runner/active`, `/logs/{model}` | Running processes, captured log |
@@ -196,7 +202,9 @@ models:
 To run it next to the main model, put both in one group with `swap: false, exclusive: true`, and the
 deep model in its own `exclusive: true` group.
 
-A model opened by hand comes back by itself if it goes down. To also keep requests from starting another chat
+With the restart switch on its card (off by default), an open chat model comes back by itself if it goes down;
+stopping it or opening another model instead does not bring it back. Models with an idle timeout (`ttl` in llama-swap) have
+no switch, since an idle unload looks the same as a drop. To also keep requests from starting another chat
 model beside it, add one profile per set of models that may be open. The name is `only:` plus the card ids in
 definition order, and the pins block every other model, **aliases included**. The panel picks the profile:
 
@@ -235,8 +243,8 @@ Every change bumps the version (`backend/app/config.py`, `frontend/package.json`
 - **One process per model** is deliberate: it isolates crashes and lets you A/B two
   quantizations at the same time. It also means each model costs its own memory — watch the
   telemetry panel before loading a third.
-- **Docker** is not supported yet; GPU pass-through + host networking made the scaffolded compose
-  file misleading, so it was removed.
+- **Docker** is not supported yet; GPU pass-through + host networking made the scaffolded files
+  misleading, so they were removed.
 
 ## License
 

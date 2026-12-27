@@ -101,13 +101,13 @@ def test_arena_uses_runner_defaults(monkeypatch):
     user_settings.update({"runner_default_ctx": 8192, "runner_default_gpu_layers": 10}, farm.PRESETS)
     got = {}
 
-    async def load(name, params):
+    async def load(name, params, **kw):
         got["p"] = params
         raise FileNotFoundError
 
     monkeypatch.setattr(process_manager, "get_process_by_model", lambda m: None)
     monkeypatch.setattr(process_manager, "load_model", load)
-    req = arena.CompareRequest(model_a="a.gguf", model_b="b.gguf", prompt="x", params={"n_ctx": 2048})
+    req = arena.CompareRequest(model_a="a.gguf", model_b="b.gguf", prompt="x", params={"n_ctx": 2048}, auto_load=True)
     with pytest.raises(Exception):
         asyncio.run(arena._ensure_running("a.gguf", req))
     assert got["p"].n_ctx == 2048 and got["p"].n_gpu_layers == 10
@@ -169,6 +169,11 @@ def test_delete_running_409(mdir, procs, swap, monkeypatch):
     procs.clear()
     swap["qwen4"] = "ready"
     monkeypatch.setattr(farm, "_slot_files", lambda id_: [os.path.realpath(d / "m.gguf")] if id_ == "qwen4" else [])
+
+    async def liste():
+        return dict(swap)
+
+    monkeypatch.setattr(farm, "_swap_liste", liste)
     assert client.delete("/api/models/m.gguf").status_code == 409
     swap.clear()
     assert client.delete("/api/models/m.gguf").status_code == 200

@@ -66,7 +66,7 @@
      "steps": [["stop", "qwen4"], ["stop", "Default"], ["stop", "flash-next"], ["start", "comfyui"]]},
     {"id": "kapat", "all_off": true,
      "name": {"en": "Turn all off", "tr": "Hepsini kapat"},
-     "note": {"en": "All Farm models, image/video and fast voice off; speech recognition, natural voice and Runner Control models stay on", "tr": "Tüm Çiftlik modelleri, görsel/video ve hızlı ses kapanır; ses tanıma, doğal ses ve Runner Control modelleri açık kalır"},
+     "note": {"en": "All Farm models, image/video and fast voice off; speech recognition, natural voice and Advanced start models stay on", "tr": "Tüm Çiftlik modelleri, görsel/video ve hızlı ses kapanır; ses tanıma, doğal ses ve Gelişmiş başlatma modelleri açık kalır"},
      "steps": [["stop", "qwen4"], ["stop", "Default"], ["stop", "flash-next"], ["stop", "ocr"], ["stop", "comfyui"], ["stop", "tts-hizli"]]}
   ]
 }

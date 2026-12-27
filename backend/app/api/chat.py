@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from typing import Any, Dict, List, Optional
 
+import json
 import re
 
 import httpx
@@ -133,12 +134,12 @@ async def chat_proxy(request: ChatRequest):
         try:
             if response.status_code >= 400:
                 body = (await response.aread()).decode(errors="replace")
-                yield f"data: {{\"error\": {body!r}}}\n\n".encode()
+                yield f"data: {json.dumps({'error': body})}\n\n".encode()
                 return
             async for chunk in response.aiter_bytes():
                 yield chunk
         except httpx.HTTPError as e:
-            yield f"data: {{\"error\": {str(_upstream_error(request.model_name, e).detail)!r}}}\n\n".encode()
+            yield f"data: {json.dumps({'error': _upstream_error(request.model_name, e).detail})}\n\n".encode()
         finally:
             await response.aclose()
             await client.aclose()

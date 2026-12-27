@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Send,
   Square,
@@ -8,14 +9,32 @@ import {
   Cpu,
   ThermometerSun,
   ChevronDown,
+  Copy,
+  Check,
+  History,
+  Plus,
 } from 'lucide-react';
 import { chatApi } from '@/lib/api';
-import { useT, getLang } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
+import { useChatStore } from '@/store/chat';
+import { copyText } from '@/lib/clipboard';
+import ComparePanel from '@/components/ComparePanel';
 
-function Bubble({ role, content, reasoning, stats }) {
+function Bubble({ role, content, reasoning, stats, stopped, empty, error }) {
   const { t } = useT();
   const isUser = role === 'user';
   const [showThinking, setShowThinking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const notes = [
+    error && `⚠️ ${error === true ? t('pg.error') : error}`,
+    stopped && t('pg.stoppedByUser'),
+    empty && t('pg.emptyReply'),
+  ].filter(Boolean);
+  const copy = async () => {
+    await copyText(content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
@@ -43,34 +62,37 @@ function Bubble({ role, content, reasoning, stats }) {
             )}
           </div>
         )}
-        {content || (!reasoning ? <span className="opacity-50">…</span> : null)}
-        {stats && (
-          <div className="mt-1.5 text-[10px] opacity-60 font-mono">{stats}</div>
+        {content || (!reasoning && !notes.length ? <span className="opacity-50">…</span> : null)}
+        {notes.map((n) => (
+          <div key={n} className={content ? 'mt-2' : ''}>{n}</div>
+        ))}
+        {!isUser && (stats || content) && (
+          <div className="mt-1.5 flex items-center gap-2 text-[10px] opacity-60 font-mono">
+            {stats}
+            {content && (
+              <button onClick={copy} title={t(copied ? 'connect.copied' : 'pg.copy')} aria-label={t('pg.copy')} className="hover:text-primary">
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-export default function Playground() {
+function Chat() {
   const { t } = useT();
-  const [targets, setTargets] = useState([]); // Runner + çiftlik + NPU: şu an sohbet edilebilenler
-  const [modelName, setModelName] = useState(''); // seçili hedefin id'si: "kaynak:model"
-  const [messages, setMessages] = useState([]);
+  const [targets, setTargets] = useState(null); // Runner + çiftlik + NPU: şu an sohbet edilebilenler
   const [input, setInput] = useState('');
-  const [streaming, setStreaming] = useState(false);
-  const [error, setError] = useState(null);
   const [showParams, setShowParams] = useState(false);
-
-  const [temperature, setTemperature] = useState(0.8);
-  const [nPredict, setNPredict] = useState(1024);
-  const [systemPrompt, setSystemPrompt] = useState('');
-  // Reasoning modelleri (Qwen3.5 vb.) varsayılan olarak düşünür; kapatınca
-  // yanıt çok daha hızlı gelir (chat_template_kwargs.enable_thinking).
-  const [thinking, setThinking] = useState(true);
-
-  const abortRef = useRef(null);
+  const [showHistory, setShowHistory] = useState(false);
   const scrollRef = useRef(null);
+
+  const { convs, currentId, streamingId, error, saveFailed, modelName, autoPicked, params } = useChatStore();
+  const { setModelName, setError, setParam, open, remove, stop, send: sendMessage } = useChatStore.getState();
+  const messages = convs.find((c) => c.id === currentId)?.messages || [];
+  const streaming = streamingId !== null;
 
   useEffect(() => {
     const load = () => chatApi.targets().then((r) => setTargets(r.data)).catch(() => {});
@@ -79,11 +101,10 @@ export default function Playground() {
     return () => clearInterval(id);
   }, []);
 
-  const autoPicked = useRef(false);
   useEffect(() => {
+    if (!targets) return; // ilk liste gelmeden seçim silinmez
     // ilk listede ilk modeli seç; sonra seçili model kaybolursa başka modele geçme, seçimi boşalt
-    if (!modelName && !autoPicked.current && targets.length) {
-      autoPicked.current = true;
+    if (!modelName && !autoPicked && targets.length) {
       setModelName(targets[0].id);
     } else if (modelName && !targets.some((x) => x.id === modelName)) {
       setModelName('');
@@ -96,145 +117,12 @@ export default function Playground() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
-  const stop = useCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setStreaming(false);
-  }, []);
-
-  const send = async () => {
+  const send = () => {
     const text = input.trim();
-    const target = targets.find((x) => x.id === modelName);
+    const target = targets?.find((x) => x.id === modelName);
     if (!text || !target || streaming) return;
-
-    setError(null);
     setInput('');
-    const history = [...messages, { role: 'user', content: text }];
-    setMessages([...history, { role: 'assistant', content: '' }]);
-    setStreaming(true);
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    const t0 = performance.now();
-    let tokens = 0;
-    let acc = '';
-    let thoughtAcc = '';
-
-    const msgs = [];
-    if (systemPrompt.trim()) msgs.push({ role: 'system', content: systemPrompt.trim() });
-    for (const m of history) msgs.push({ role: m.role, content: m.content });
-
-    try {
-      const res = await fetch('/api/chat/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Lang': getLang() },
-        body: JSON.stringify({
-          model_name: target.model,
-          source: target.source,
-          messages: msgs,
-          stream: true,
-          temperature: parseFloat(temperature),
-          n_predict: parseInt(nPredict),
-          think: thinking,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        const detail = await res.text();
-        let msg = detail;
-        try { msg = JSON.parse(detail).detail || detail; } catch { /* düz metin */ }
-        throw new Error(msg || `HTTP ${res.status}`);
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const raw of lines) {
-          const line = raw.trim();
-          if (!line.startsWith('data:')) continue;
-          const payload = line.slice(5).trim();
-          if (payload === '[DONE]') continue;
-          try {
-            const obj = JSON.parse(payload);
-            // OpenAI uyumlu akış: choices[0].delta.{content,reasoning_content}
-            const delta = obj.choices?.[0]?.delta || {};
-            const piece = delta.content || '';
-            const thought = delta.reasoning_content || '';
-            if (piece) {
-              acc += piece;
-              tokens += 1;
-            }
-            if (thought) {
-              thoughtAcc += thought;
-              tokens += 1;
-            }
-            if (piece || thought) {
-              setMessages((prev) => {
-                const next = [...prev];
-                next[next.length - 1] = {
-                  role: 'assistant',
-                  content: acc,
-                  reasoning: thoughtAcc,
-                };
-                return next;
-              });
-            }
-          } catch {
-            /* parça henüz tam JSON değil */
-          }
-        }
-      }
-
-      const secs = (performance.now() - t0) / 1000;
-      const tps = secs > 0 ? (tokens / secs).toFixed(1) : '—';
-      setMessages((prev) => {
-        const next = [...prev];
-        next[next.length - 1] = {
-          role: 'assistant',
-          // Düşünme izi akümülatörden gelir; `thinking` onay kutusunun durumu.
-          content: acc || (thoughtAcc ? '' : t('pg.emptyReply')),
-          reasoning: thoughtAcc,
-          stats: `${tokens} token · ${tps} t/s · ${secs.toFixed(1)}s`,
-        };
-        return next;
-      });
-    } catch (e) {
-      if (e.name === 'AbortError') {
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          next[next.length - 1] = {
-            ...last,
-            content: (last.content || '') + '\n\n' + t('pg.stoppedByUser'),
-          };
-          return next;
-        });
-      } else {
-        setError(e.message || t('pg.unknownError'));
-        setMessages((prev) => {
-          const next = [...prev];
-          next[next.length - 1] = {
-            role: 'assistant',
-            content: `⚠️ ${e.message || t('pg.error')}`,
-          };
-          return next;
-        });
-      }
-    } finally {
-      setStreaming(false);
-      abortRef.current = null;
-    }
+    sendMessage(text, target);
   };
 
   const onKeyDown = (e) => {
@@ -245,15 +133,19 @@ export default function Playground() {
     }
   };
 
+  const del = (c) => {
+    if (window.confirm(t('pg.confirmDelete', { title: c.title }))) remove(c.id);
+  };
+
+  const toolBtn = (active) =>
+    `flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm disabled:opacity-50 ${
+      active ? 'border-primary text-primary' : 'border-border hover:bg-secondary'
+    }`;
+
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)] gap-3">
+    <>
       {/* Üst bar */}
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="w-5 h-5 text-primary" />
-          <h1 className="text-xl font-semibold">Playground</h1>
-        </div>
-
         <div className="flex items-center gap-2 ml-auto flex-wrap">
           <div className="relative">
             <select
@@ -262,7 +154,7 @@ export default function Playground() {
               className="appearance-none rounded-lg border border-border bg-card pl-9 pr-8 py-2 text-sm font-mono min-w-[16rem]"
             >
               <option value="">{t('pg.selectRunning')}</option>
-              {targets.map((x) => (
+              {targets?.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.label} · {t('pg.src.' + x.source)}
                 </option>
@@ -272,23 +164,45 @@ export default function Playground() {
             <ChevronDown className="w-4 h-4 absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
           </div>
 
-          <button
-            onClick={() => setShowParams((v) => !v)}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm ${
-              showParams ? 'border-primary text-primary' : 'border-border hover:bg-secondary'
-            }`}
-          >
+          <button onClick={() => setShowParams((v) => !v)} className={toolBtn(showParams)}>
             <ThermometerSun className="w-4 h-4" /> {t('pg.params')}
           </button>
 
-          <button
-            onClick={() => setMessages([])}
-            className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm hover:bg-secondary"
-          >
-            <Trash2 className="w-4 h-4" /> {t('term.clear')}
+          <button onClick={() => setShowHistory((v) => !v)} className={toolBtn(showHistory)}>
+            <History className="w-4 h-4" /> {t('pg.history')}
+          </button>
+
+          <button onClick={() => open(null)} disabled={streaming} className={toolBtn(false)}>
+            <Plus className="w-4 h-4" /> {t('pg.newChat')}
           </button>
         </div>
       </div>
+
+      {showHistory && (
+        <div className="max-h-56 overflow-y-auto rounded-xl border border-border bg-card p-2">
+          {convs.length === 0 && <p className="p-2 text-sm text-muted-foreground">{t('pg.noHistory')}</p>}
+          {convs.map((c) => (
+            <div key={c.id} className={`flex items-center gap-2 rounded-lg px-2 ${c.id === currentId ? 'bg-secondary' : ''}`}>
+              <button
+                onClick={() => { open(c.id); setShowHistory(false); }}
+                disabled={streaming}
+                className="min-w-0 flex-1 truncate py-1.5 text-left text-sm hover:text-primary disabled:opacity-50"
+              >
+                {c.title}
+              </button>
+              <button
+                onClick={() => del(c)}
+                disabled={streamingId === c.id}
+                title={t('pg.delete')}
+                aria-label={t('pg.delete')}
+                className="p-1 text-muted-foreground hover:text-destructive disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Parametre paneli */}
       {showParams && (
@@ -296,30 +210,30 @@ export default function Playground() {
           <div className="space-y-1">
             <div className="flex justify-between text-xs text-muted-foreground">
               <span>Temperature</span>
-              <span className="font-mono">{temperature}</span>
+              <span className="font-mono">{params.temperature}</span>
             </div>
             <input
               type="range"
               min={0}
               max={2}
               step={0.05}
-              value={temperature}
-              onChange={(e) => setTemperature(e.target.value)}
+              value={params.temperature}
+              onChange={(e) => setParam('temperature', e.target.value)}
               className="w-full accent-primary"
             />
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs text-muted-foreground">
               <span>n_predict</span>
-              <span className="font-mono">{nPredict}</span>
+              <span className="font-mono">{params.nPredict}</span>
             </div>
             <input
               type="range"
               min={16}
               max={4096}
               step={16}
-              value={nPredict}
-              onChange={(e) => setNPredict(e.target.value)}
+              value={params.nPredict}
+              onChange={(e) => setParam('nPredict', e.target.value)}
               className="w-full accent-primary"
             />
           </div>
@@ -327,8 +241,8 @@ export default function Playground() {
             <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
               <input
                 type="checkbox"
-                checked={thinking}
-                onChange={(e) => setThinking(e.target.checked)}
+                checked={params.thinking}
+                onChange={(e) => setParam('thinking', e.target.checked)}
                 className="accent-primary"
               />
               {t('pg.thinkMode')}
@@ -340,8 +254,8 @@ export default function Playground() {
           <div className="space-y-1">
             <label className="text-xs text-muted-foreground">{t('pg.system')}</label>
             <input
-              value={systemPrompt}
-              onChange={(e) => setSystemPrompt(e.target.value)}
+              value={params.systemPrompt}
+              onChange={(e) => setParam('systemPrompt', e.target.value)}
               placeholder={t('pg.systemPlaceholder')}
               className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
             />
@@ -349,31 +263,31 @@ export default function Playground() {
         </div>
       )}
 
-      {error && (
+      {(error || saveFailed) && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
-          {error}
+          {error ? (error === true ? t('pg.unknownError') : error) : t('pg.saveFailed')}
         </div>
       )}
 
       {/* Sohbet */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto rounded-xl border border-border bg-card/50 p-4 space-y-3 scrollbar-thin"
+        className="flex-1 overflow-y-auto rounded-xl border border-border bg-card/50 p-4 space-y-3"
       >
         {messages.length === 0 && (
           <div className="h-full flex flex-col items-center justify-center text-center gap-2 text-muted-foreground">
             <MessageSquare className="w-10 h-10 opacity-30" />
             <p className="text-sm">
-              {targets.length
+              {targets?.length
                 ? t('pg.pickAndType')
                 : t('pg.startFirst')}
             </p>
           </div>
         )}
-        {messages.map((m, i) => (
-          <Bubble key={i} role={m.role} content={m.content} reasoning={m.reasoning} stats={m.stats} />
+        {messages.map((m) => (
+          <Bubble key={m.id} {...m} />
         ))}
-        {streaming && (
+        {streamingId === currentId && streaming && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground pl-1">
             <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('pg.generating')}
           </div>
@@ -406,6 +320,36 @@ export default function Playground() {
           )}
         </button>
       </div>
+    </>
+  );
+}
+
+export default function Playground() {
+  const { t } = useT();
+  const [search, setSearch] = useSearchParams();
+  const compare = search.get('mode') === 'compare';
+
+  return (
+    <div className={`flex flex-col gap-3 ${compare ? '' : 'h-[calc(100vh-8rem)]'}`}>
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-2">
+          <MessageSquare className="w-5 h-5 text-primary" />
+          <h1 className="text-xl font-semibold">Playground</h1>
+        </div>
+        <div className="flex overflow-hidden rounded-lg border border-border text-sm">
+          {[false, true].map((c) => (
+            <button
+              key={String(c)}
+              onClick={() => setSearch(c ? { mode: 'compare' } : {}, { replace: true })}
+              aria-pressed={compare === c}
+              className={`px-3 py-1.5 ${compare === c ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`}
+            >
+              {t(c ? 'pg.mode.compare' : 'pg.mode.chat')}
+            </button>
+          ))}
+        </div>
+      </div>
+      {compare ? <ComparePanel /> : <Chat />}
     </div>
   );
 }

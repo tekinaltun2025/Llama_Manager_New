@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from app.api import farm
@@ -15,3 +17,9 @@ def _settings_file(tmp_path, monkeypatch):
     manual._durum.clear()
     monkeypatch.setattr(farm, "SWAP", "http://127.0.0.1:9")  # canlı llama-swap'a dokunulmaz
     monkeypatch.setattr(settings, "MODEL_SOURCE_DIRS", "")  # gerçek LM Studio klasörü taranmaz
+    monkeypatch.setattr(farm, "_basla_kilidi", asyncio.Lock())  # her test kendi olay döngüsünde
+    farm._durduruluyor.clear()
+
+    async def npu_yok():
+        return 0.0
+    monkeypatch.setattr(farm, "_npu_bekleyen_gb", npu_yok)  # canlı NPU birimine bakılmaz

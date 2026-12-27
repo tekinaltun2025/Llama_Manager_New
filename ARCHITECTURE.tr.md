@@ -22,7 +22,7 @@ veya CORS ayarı gerekmez.
 | `app/main.py` | Uygulama kurulumu, lifespan (telemetri başlat/durdur), `/api/health`, `/api/config`, statik SPA |
 | `app/config.py` | `Settings` (pydantic-settings, `.env`), `_resolve_llama_bin()` — GPU'lu ikiliyi önceleyen keşif |
 | `app/api/runner.py` | Yükle/kaldır/yeniden başlat, komut önizleme, günlükler, başlatma presetleri |
-| `app/api/gguf.py` | Yerel model listesi, Hugging Face arama, indirme işleri, meta veri |
+| `app/api/gguf.py` | Başlık bilgileriyle model listesi, Hugging Face arama, indirme işleri |
 | `app/api/chat.py` | Hedef modelin portundaki `/v1/chat/completions` ucuna SSE proxy |
 | `app/api/arena.py` | Paralel A/B; token/s, gecikme, benzerlik |
 | `app/api/studio.py` | `llama-quantize` / `llama-bench` işleri, aygıt ve yöntem listeleri |
@@ -80,17 +80,17 @@ ve yalnızca gerekirse `content`'e düşer. `think: false`,
 `chat_template_kwargs: {"enable_thinking": false}` gönderir — bu olmadan kısa yanıtlar tamamen düşünme
 izine gidebilir ve `content` boş döner.
 
-### Arena
+### Karşılaştırma kipi
 
-İki model yüklenir (istenirse otomatik), aynı istem her birine
-`chat_template_kwargs.enable_thinking = false` ile gönderilir — Arena nihai yanıtları karşılaştırır,
+İki model de çalışıyor olmalı; `auto_load: true` eksik Runner modelini önce yükler. Aynı istem her birine
+`chat_template_kwargs.enable_thinking = false` ile gönderilir — nihai yanıtları karşılaştırır,
 düşünme izlerini değil. Taraf başına `tokens_per_s`, `prompt_tokens_per_s`, `elapsed_ms`; çapraz
 olarak token düzeyinde benzerlik ve `faster` alanıyla `speedup` üretilir.
 
 ## Frontend
 
 React 18 + Vite + Tailwind + Zustand. Yollar: `/` (Ana sayfa), `/farm` (Çiftlik), `/hub` (Hugging Face),
-`/runner` (başlatma presetleri dahil; `/studio` buraya yönlenir), `/playground`, `/arena`, `/quantize`,
+`/runner` (başlatma presetleri dahil; `/studio` buraya yönlenir), `/playground` (`/arena` buraya yönlenir), `/quantize`,
 `/settings`.
 
 | Dosya | Görev |
@@ -101,7 +101,7 @@ React 18 + Vite + Tailwind + Zustand. Yollar: `/` (Ana sayfa), `/farm` (Çiftlik
 | `src/components/layout/Dashboard.jsx` | Kenar çubuğu, telemetri üst barı (CPU/RAM/VRAM veya UMA/GPU/sıcaklık), terminal çekmecesi |
 | `src/pages/Playground.jsx` | SSE okuyucu, reasoning paneli, istek başına örnekleme, `think` anahtarı |
 | `src/pages/RunnerControl.jsx` | Model kartları, bayrak formu, komut önizleme, günlük görünümü, `/api/runner/presets` üzerinde preset CRUD |
-| `src/pages/Arena.jsx` | İki model karşılaştırması ve metrik gösterimi |
+| `src/components/ComparePanel.jsx` | Playground'ın karşılaştırma kipi: iki model, metrik gösterimi |
 | `src/pages/Studio.jsx` | Quantize/bench iş başlatıcı ve canlı çıktı |
 
 Tüm adresler görelidir — backend servis ettiği sürece SPA ters proxy arkasında veya başka bir
@@ -120,7 +120,7 @@ yayınlanır.
 ## Bilinçli sınırlar
 
 - Model başına bir `llama-server`: çökme izolasyonu ve gerçek A/B, bedeli model başına bellek.
-- Kimlik doğrulama katmanı yok: bu bir yerel kontrol düzlemi. Dışarı açmadan önce localhost'a bağlayın
-  veya kendi proxy'nizin arkasına alın.
-- Docker gönderilmiyor: GPU geçişi ve host ağı iskelet compose dosyasını yanıltıcı yapıyordu; yarım
-  çalışan bir dosya bırakmak yerine kaldırıldı.
+- Kimlik doğrulama, öteki aygıtlar için tek ortak paroladır (`AUTH_PASSWORD`); bu makine parola istemez,
+  parola boşsa uzaktan erişim reddedilir. Kullanıcı hesabı yoktur.
+- Docker gönderilmiyor: GPU geçişi ve host ağı iskelet dosyaları yanıltıcı yapıyordu; yarım
+  çalışan dosya bırakmak yerine kaldırıldı.

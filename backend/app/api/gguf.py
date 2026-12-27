@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.config import settings
 from app.services.gguf_metadata import read_gguf_metadata, detect_mmproj, detect_lora_adapters, is_listable_model
-from app.services.hf_downloader import hf_downloader, DownloadProgress
+from app.services.hf_downloader import DiskFull, hf_downloader
 from app.i18n import L
 
 router = APIRouter(prefix="/api/gguf", tags=["gguf"])
@@ -93,7 +93,12 @@ async def list_local_models_with_meta():
     if not os.path.exists(models_dir):
         raise HTTPException(status_code=500, detail=L(f"Models directory not found: {models_dir}", f"Modeller klasörü bulunamadı: {models_dir}"))
 
+    return await asyncio.to_thread(_local_models, models_dir)  # dosya okuma paneli bekletmesin
+
+
+def _local_models(models_dir: str) -> List[LocalModelWithMeta]:
     results: List[LocalModelWithMeta] = []
+    loras = detect_lora_adapters(models_dir)
     for filename in sorted(os.listdir(models_dir)):
         file_path = os.path.join(models_dir, filename)
         if not is_listable_model(filename) or not os.path.exists(file_path):
@@ -104,7 +109,6 @@ async def list_local_models_with_meta():
         try:
             raw_meta = read_gguf_metadata(file_path)
             mmproj = detect_mmproj(models_dir, filename)
-            loras = detect_lora_adapters(models_dir)
             meta = GGUFMetadataResponse(
                 filename=filename,
                 architecture=raw_meta.get("architecture", "unknown"),
@@ -171,7 +175,10 @@ async def list_repo_files(model_id: str):
 async def start_download(req: DownloadRequest):
     """Start downloading a GGUF file (all parts of a split model) from Hugging Face."""
     try:
+        await hf_downloader.check_space(req.model_id, req.filename)
         download_id = hf_downloader.start_download(req.model_id, req.filename)
+    except DiskFull as e:
+        raise HTTPException(status_code=507, detail=str(e))
     except FileExistsError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:

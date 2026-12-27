@@ -3,7 +3,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Dashboard from './components/layout/Dashboard';
 import RunnerControl from './pages/RunnerControl';
 import Playground from './pages/Playground';
-import Arena from './pages/Arena';
 import Settings from './pages/Settings';
 import GGUFHub from './pages/GGUFHub';
 import Studio from './pages/Studio';
@@ -61,7 +60,7 @@ function App() {
           <Route path="/runner" element={<RunnerControl />} />
           <Route path="/studio" element={<Navigate to="/runner" replace />} />
           <Route path="/playground" element={<Playground />} />
-          <Route path="/arena" element={<Arena />} />
+          <Route path="/arena" element={<Navigate to="/playground?mode=compare" replace />} />
           <Route path="/quantize" element={<Studio />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/hub" element={<GGUFHub />} />

@@ -1,11 +1,13 @@
 """Hugging Face GGUF model search and download service with progress tracking."""
 import asyncio
+import json
 import os
 import re
+import shutil
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -17,6 +19,7 @@ from huggingface_hub.utils import HfHubHTTPError, build_hf_headers
 
 from app.config import settings
 from app.i18n import L
+from app.services import user_settings
 from app.services.gguf_metadata import _base, is_listable_model
 
 FIT_RAM_SHARE = 0.75  # gerisi sistem, uygulamalar ve bağlam için
@@ -71,6 +74,19 @@ def _remove(paths):
             pass
 
 
+class DiskFull(Exception):
+    """İnecek dosya diske sığmıyor."""
+
+
+def _file() -> str:
+    return os.path.join(os.path.dirname(user_settings.FILE), "downloads.json")
+
+
+def _partials(repo: dict, files: list, dests: list) -> list:
+    """Yarım dosya adları. Ad içeriğe bağlı: başka depo ya da yeni sürüm eski yarım dosyaya eklenemez."""
+    return [f"{d}.{str(repo[f].blob_id)[:12]}.part" for f, d in zip(files, dests)]
+
+
 @dataclass
 class DownloadProgress:
     model_id: str
@@ -97,6 +113,39 @@ class HFDownloader:
         self._tasks: Dict[str, asyncio.Task] = {}
         self._locks: Dict[str, asyncio.Lock] = {}  # aynı kayıtta tek işçi dosyaya dokunur
         self._transport: Optional[httpx.AsyncBaseTransport] = None  # testler için
+
+    def _save(self) -> None:
+        """Listeyi atomik yazar; panel yeniden başlayınca yarım kalanlar sürdürülebilsin."""
+        path = _file()
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump({k: asdict(d) for k, d in self.downloads.items()}, f, indent=2, default=str)
+            os.replace(path + ".tmp", path)
+        except OSError as e:  # disk dolu vb.: indirmenin kendisi bozulmasın
+            print(f"Download list could not be saved: {e}")
+
+    def load(self) -> None:
+        """Önceki oturumun listesi; bitmemiş indirmeler duraklatılmış döner, kendiliğinden sürmez."""
+        try:
+            with open(_file(), encoding="utf-8") as f:
+                saved = json.load(f).items()
+        except FileNotFoundError:
+            return
+        except Exception as e:  # bozuk dosya paneli durdurmasın
+            print(f"Download list could not be read: {e}")
+            return
+        for k, v in saved:
+            try:
+                d = DownloadProgress(**v)
+                d.start_time = datetime.fromisoformat(d.start_time) if d.start_time else None
+                if d.status in ACTIVE:
+                    d.status, d.speed_mbps, d.eta_seconds = "paused", 0.0, None
+                if d.status == "paused":  # son kayıttan sonra inenler
+                    self._report(d, sum(map(_size, [*d.partials, *(_dest(d.model_id, f) for f in d.files)])))
+                self.downloads[k] = d
+            except Exception as e:  # yalnızca bu kayıt atlanır
+                print(f"Download list entry skipped ({k}): {e}")
 
     def search_gguf_models(
         self,
@@ -219,11 +268,9 @@ class HFDownloader:
             "split_groups": groups,
         }
 
-    def start_download(self, model_id: str, filename: str) -> str:
-        """İndirmeyi başlatır ya da kaldığı yerden sürdürür; kayıt kimliğini döndürür.
-
-        Parçalı modelde tüm parçalar tek kayıttır. Arada `await` yoktur: art arda iki istek iki işçi açamaz.
-        ValueError: geçersiz ad. FileExistsError: hedef dolu ya da başka bir indirme aynı adı yazıyor."""
+    @staticmethod
+    def _files(model_id: str, filename: str) -> list:
+        """Depodaki dosya adları (parçalıysa tüm parçalar). ValueError: geçersiz ad."""
         if (not re.fullmatch(r"[\w.-]+(/[\w.-]+)?", model_id) or not filename.lower().endswith(".gguf")
                 or filename.startswith("/") or ".." in filename.split("/") or ".." in model_id
                 or os.path.basename(filename).startswith(".")):
@@ -232,8 +279,45 @@ class HFDownloader:
         files = [f"{m[1]}-{i:05d}-of-{m[3]}{m[4]}" for i in range(1, int(m[3]) + 1)] if m else [filename]
         if not files:
             raise ValueError(L("Invalid model file name", "Geçersiz model dosyası adı"))
+        return files
 
-        old_id = next((k for k, d in self.downloads.items() if d.model_id == model_id and d.filename == files[0]), None)
+    def _find(self, model_id: str, first: str) -> Optional[str]:
+        return next((k for k, d in self.downloads.items() if d.model_id == model_id and d.filename == first), None)
+
+    async def check_space(self, model_id: str, filename: str) -> None:
+        """Başlatmadan önce: kalan bayt diske sığmıyorsa DiskFull. Boyut öğrenilemezse işçi bildirir."""
+        files = self._files(model_id, filename)
+        old = self.downloads.get(self._find(model_id, files[0]))
+        if old and old.status in ACTIVE:
+            return
+        try:
+            info = await asyncio.to_thread(self.api.model_info, model_id, files_metadata=True, timeout=10)
+        except Exception:
+            return
+        repo = {s.rfilename: s for s in info.siblings or []}
+        if any(f not in repo or repo[f].size is None for f in files):
+            return
+        dests = [_dest(model_id, f) for f in files]
+        self._check_space(sum(repo[f].size - _size(p) for f, p, d in zip(files, _partials(repo, files, dests), dests)
+                              if not os.path.lexists(d)), old)
+
+    def _check_space(self, need: int, progress: Optional[DownloadProgress]) -> None:
+        """`need`: inecek bayt. Süren öteki indirmelerin kalanı da ayrılmış sayılır."""
+        os.makedirs(settings.MODELS_DIR, exist_ok=True)
+        free = shutil.disk_usage(settings.MODELS_DIR).free - sum(
+            max(0, d.total_bytes - d.downloaded_bytes) for d in self.downloads.values() if d is not progress and d.status in ACTIVE)
+        if need > free:
+            need, free = f"{need / 1e9:.1f}", f"{max(0, free) / 1e9:.1f}"
+            raise DiskFull(L(f"Not enough disk space: {need} GB to download, {free} GB free.",
+                             f"Diskte yer yok: inecek {need} GB, boş {free} GB."))
+
+    def start_download(self, model_id: str, filename: str) -> str:
+        """İndirmeyi başlatır ya da kaldığı yerden sürdürür; kayıt kimliğini döndürür.
+
+        Parçalı modelde tüm parçalar tek kayıttır. Arada `await` yoktur: art arda iki istek iki işçi açamaz.
+        ValueError: geçersiz ad. FileExistsError: hedef dolu ya da başka bir indirme aynı adı yazıyor."""
+        files = self._files(model_id, filename)
+        old_id = self._find(model_id, files[0])
         old = self.downloads.get(old_id)
         if old and old.status in ACTIVE:
             return old_id
@@ -251,6 +335,7 @@ class HFDownloader:
         progress = DownloadProgress(model_id=model_id, filename=files[0], total_bytes=0, start_time=datetime.now(),
                                     files=files, partials=old.partials if old else [])
         self.downloads[download_id] = progress
+        self._save()
         lock = self._locks.setdefault(download_id, asyncio.Lock())
         self._tasks[download_id] = asyncio.create_task(self._download(progress, lock))
         return download_id
@@ -265,6 +350,7 @@ class HFDownloader:
                     progress.status = "failed"
                     progress.error_message = str(exc) or type(exc).__name__
             progress.speed_mbps, progress.eta_seconds = 0.0, None
+            self._save()
 
     async def _run(self, progress: DownloadProgress) -> None:
         progress.status = "downloading"
@@ -280,15 +366,15 @@ class HFDownloader:
         for dest, size, exists in zip(dests, sizes, have):
             if exists and _size(dest) != size:
                 raise FileExistsError(_taken(dest))
-        # Ad dosyanın içeriğine bağlı: başka depo ya da yeni sürüm eski yarım dosyaya eklenemez
-        partials = [f"{d}.{str(repo[f].blob_id)[:12]}.part" for f, d in zip(progress.files, dests)]
+        partials = _partials(repo, progress.files, dests)
         self._discard(progress, set(progress.partials) - set(partials))
         progress.partials = [p for p, exists in zip(partials, have) if not exists]
         progress.total_bytes = sum(sizes)
-        os.makedirs(settings.MODELS_DIR, exist_ok=True)
 
         done = [size if exists else _size(p) for p, size, exists in zip(partials, sizes, have)]
         self._report(progress, sum(done))
+        self._check_space(sum(sizes) - sum(done), progress)
+        self._save()
         session = [0, time.monotonic()]  # bu oturumda gelen bayt, başlangıç
         async with httpx.AsyncClient(follow_redirects=True, timeout=30, transport=self._transport) as client:
             for i, (name, part, size) in enumerate(zip(progress.files, partials, sizes)):
@@ -367,6 +453,7 @@ class HFDownloader:
         """Durumu hemen yazar (araya giren istekler bunu görür), sonra işçiyi iptal eder."""
         d = self.downloads[download_id]
         d.status, d.speed_mbps, d.eta_seconds = status, 0.0, None
+        self._save()
         task = self._tasks.get(download_id)
         if not task or task.done():
             return set()
@@ -403,6 +490,7 @@ class HFDownloader:
         del self.downloads[download_id]
         self._tasks.pop(download_id, None)
         self._locks.pop(download_id, None)
+        self._save()
         return True
 
 

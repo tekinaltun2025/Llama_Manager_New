@@ -3,20 +3,7 @@ import { Check, Copy } from 'lucide-react';
 import { chatApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { usePoll } from '@/hooks/usePoll';
-
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    // http üzerinden (yerel ağ) clipboard API yok
-    const el = document.createElement('textarea');
-    el.value = text;
-    document.body.appendChild(el);
-    el.select();
-    document.execCommand('copy');
-    el.remove();
-  }
-}
+import { copyText } from '@/lib/clipboard';
 
 function Copyable({ text, title }) {
   const [done, setDone] = useState(false);

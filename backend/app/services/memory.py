@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from app.i18n import L
 from app.services import user_settings
+from app.services.gguf_metadata import kv_cache_bytes
 
 BAGLAM_PAYI = 1.2  # dosya boyutuna eklenen bağlam (KV önbelleği) payı
 
@@ -26,9 +27,12 @@ def dosya_bayt(path: str) -> int:
     return sum(os.path.getsize(x) for x in xs)
 
 
-def gerekli_gb(paths: list) -> float:
-    """Model (+ mmproj) dosyaları x bağlam payı, GB."""
-    return sum(dosya_bayt(p) for p in paths) * BAGLAM_PAYI / 1024**3
+def gerekli_gb(paths: list, n_ctx: int = 0, type_k: str = "", type_v: str = "", n_parallel: int = 1) -> float:
+    """Model (+ mmproj) dosyaları x bağlam payı, GB. Bağlamın kendisi bu paydan büyükse dosyalar + bağlam.
+    `paths[0]` modeldir; bağlam bilinmiyorsa (0) ya da başlık okunamıyorsa yalnızca pay."""
+    dosya = sum(dosya_bayt(p) for p in paths)
+    baglam = kv_cache_bytes(os.path.realpath(paths[0]), n_ctx, type_k, type_v, n_parallel) if paths else 0
+    return max(dosya * BAGLAM_PAYI, dosya + baglam) / 1024**3
 
 
 def kontrol(gerekli: float, bos: float):

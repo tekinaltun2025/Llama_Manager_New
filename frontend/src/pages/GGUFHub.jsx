@@ -299,8 +299,14 @@ export default function GGUFHub() {
               download={d}
               onPause={() => act(() => ggufApi.pauseDownload(d.download_id))}
               onResume={() => start(d.model_id, d.filename)}
-              onCancel={() => act(() => ggufApi.cancelDownload(d.download_id))}
-              onDismiss={() => act(() => ggufApi.dismissDownload(d.download_id))}
+              onCancel={() =>
+                window.confirm(t('gh.confirmCancel', { name: d.filename })) && act(() => ggufApi.cancelDownload(d.download_id))
+              }
+              onDismiss={() =>
+                // başarısız indirmeyi kaldırmak yarım dosyayı da siler
+                (d.status !== 'failed' || window.confirm(t('gh.confirmDismiss', { name: d.filename }))) &&
+                act(() => ggufApi.dismissDownload(d.download_id))
+              }
             />
           ))}
         </div>

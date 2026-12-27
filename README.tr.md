@@ -5,9 +5,9 @@ sürecinde, kendi portunda çalıştırın; yan yana karşılaştırın, niceley
 
 **English docs: [README.md](README.md)**
 
-| Runner Control | Playground |
+| Gelişmiş başlatma | Playground |
 |---|---|
-| ![Runner Control](docs/runner.png) | ![Playground](docs/playground.png) |
+| ![Gelişmiş başlatma](docs/runner.png) | ![Playground](docs/playground.png) |
 
 ```
 ┌──────────────┐   HTTP/SSE/WS    ┌───────────────┐   başlat / durdur  ┌───────────────────┐
@@ -29,11 +29,11 @@ ne yapıyor? **llama manager** tam olarak bu katmandır — tek sayfada bütün 
 | Bölüm | Ne sunar |
 |---|---|
 | **Ana sayfa** | CPU/GPU/RAM kutucukları, bellek çubuğu, yüklü modeller ve anlık ve en yüksek token/sn, hız ve günlük token grafikleri, API adresleri |
-| **Runner Control** | Herhangi bir `.gguf` dosyasını tüm bayraklarla başlat/durdur/yeniden başlat (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), başlatmadan önce komut önizlemesi, kayıtlı başlatma presetleri (uygula/kaydet/sil), her başlatmadan önce boş bellek denetimi. systemd varsa modeller ayrı `llama-runner-<port>` kullanıcı biriminde çalışır, panel yeniden başlasa da kapanmaz |
-| **GGUF Hub** | Yerel modelleri meta verileriyle listeler, Hugging Face'te arar, tek/parçalı GGUF indirir (ilerleme, duraklat, iptal) |
-| **Playground** | Yüklü herhangi bir modelle (hazır Çiftlik/NPU modelleri dahil) akışlı sohbet (SSE), `reasoning_content` için açılır panel, istek başına örnekleme, düşünme aç/kapa |
-| **Arena** | Aynı istemi iki modele paralel gönderir — token/s, istem token/s, süre, yanıt benzerliği, hız farkı ve kazanan |
-| **Quantize & Bench** | `llama-quantize` ve `llama-bench` işleri arka planda, canlı çıktı, iptal, aygıt listesi |
+| **Gelişmiş başlatma** | Herhangi bir `.gguf` dosyasını tüm bayraklarla başlat/durdur/yeniden başlat (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), başlatmadan önce komut önizlemesi, kayıtlı başlatma presetleri (uygula/kaydet/sil), her başlatmadan önce bellek tahmini (dosya boyutu ve bağlam) ve boş bellek denetimi. systemd varsa modeller ayrı `llama-runner-<port>` kullanıcı biriminde çalışır, panel yeniden başlasa da kapanmaz |
+| **Çiftlik** | llama-swap modelleri, konuşma ve ComfyUI servisleri için başlat/durdur kartları; kapalı kartta bellek tahmini, boşta kapanmayan sohbet modellerinde isteğe bağlı "düşerse geri kaldır" seçeneği |
+| **GGUF Hub** | Hugging Face'te arar, tek/parçalı GGUF indirir (ilerleme, duraklat, iptal). Önce boş disk alanına bakılır; indirme listesi panel yeniden başlasa da kalır, yarım kalanlar sürdürülebilir |
+| **Playground** | Yüklü herhangi bir modelle (hazır Çiftlik/NPU modelleri dahil) akışlı sohbet (SSE), `reasoning_content` için açılır panel, istek başına örnekleme, düşünme aç/kapa. Karşılaştırma kipi aynı istemi iki modele paralel gönderir — token/s, istem token/s, süre, yanıt benzerliği, hız farkı ve kazanan |
+| **Quantize & Bench** | `llama-quantize` ve `llama-bench` işleri arka planda, canlı çıktı, iptal, aygıt listesi. Var olan dosyanın üzerine yazılmaz, iptal edilen iş yarım dosya bırakmaz |
 | **Telemetri** | WebSocket üzerinden CPU, RAM, GPU kullanımı/sıcaklığı ve VRAM (APU'da UMA/GTT) |
 | **Canlı terminal** | `llama-server` çıktısı süreç bazında çekmecede akar |
 
@@ -80,7 +80,7 @@ ikinci sunucu ve CORS ayarı yok.
 | `./start.sh --dev` | Backend `:8001` + Vite geliştirme sunucusu `:5173` (HMR, `/api` ve `/ws` proxy'li) |
 | `./start.sh --build` | Yalnızca arayüzü yeniden derler |
 | `PORT=8080 ./start.sh` | Başka port kullanır |
-| `Ctrl+C` | Backend'i ve başlattığı tüm `llama-server` süreçlerini kapatır |
+| `Ctrl+C` | Backend'i kapatır. Kendi systemd biriminde çalışan modeller açık kalır; systemd yoksa başlattığı `llama-server` süreçleri de kapanır |
 
 İlk çalıştırmada `backend/venv` oluşturulur ve `frontend/node_modules` kurulur.
 
@@ -92,6 +92,9 @@ cd backend && python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 # yalnızca geliştirme için, başka bir kabukta:
 cd frontend && npm install && npm run dev
 ```
+
+Vite geliştirme sunucusu için `backend/.env` dosyasına
+`CORS_ORIGINS=["http://localhost:5173","http://127.0.0.1:5173"]` da ekleyin (`./start.sh --dev` bunu kendisi yapar).
 
 ## Yapılandırma
 
@@ -106,6 +109,7 @@ cd frontend && npm install && npm run dev
 | `LLAMA_SERVER_PORT_START` | `9001` | Model süreçlerine verilen ilk port |
 | `PORT` | `8001` | Backend/arayüz portu |
 | `TELEMETRY_INTERVAL` | `5` | Telemetri örnekleme aralığı (saniye) |
+| `CORS_ORIGINS` | `[]` | API'yi çağırabilecek başka siteler (JSON listesi) |
 
 Etkin değerler arayüze `GET /api/config` ile bildirilir (Ayarlar sayfası).
 
@@ -133,10 +137,13 @@ Tüm uçlar `/api` altındadır. Etkileşimli doküman: `http://127.0.0.1:8001/d
 |---|---|---|
 | `GET` | `/api/health`, `/api/config` | Sağlık, etkin yapılandırma |
 | `GET` | `/api/gguf/models` | Yerel GGUF dosyaları (+ meta veri) |
+| `GET`, `POST` | `/api/models/hidden`, `/hidden/restore` | Listeden kaldırılan modeller, birini yeniden gösterme |
 | `POST` | `/api/gguf/hf/search` | Hugging Face'te GGUF deposu arar |
 | `POST` | `/api/gguf/download` | İndirme kuyruğu (duraklat/iptal) |
 | `GET` | `/api/usage` | Anlık ve en yüksek token/sn, son 10 dakikanın hızı, günlük token ve istek toplamları |
+| `POST` | `/api/farm/{id}/auto-restart` | Sohbet modeli düşerse geri kaldırır (`{"on": true}`) |
 | `POST` | `/api/runner/load` | Modeli başlatır |
+| `POST` | `/api/runner/estimate` | Model ve bağlam için gereken bellek, boş bellekle karşılaştırmalı (GiB) |
 | `POST` | `/api/runner/preview` | Komutu çalıştırmadan kurar |
 | `POST` | `/api/runner/unload/{model}`, `/restart/{model}` | Durdur / yeniden başlat |
 | `GET` | `/api/runner/active`, `/logs/{model}` | Çalışan süreçler, yakalanan günlük |
@@ -169,7 +176,9 @@ models:
 Ana modelle birlikte açık kalması için ikisini `swap: false, exclusive: true` olan tek gruba, derin modeli
 kendi `exclusive: true` grubuna koyun.
 
-Elle açılan model düşerse kendiliğinden geri kalkar. İsteklerin onun yanında başka sohbet modeli açmasını da
+Kartındaki geri kaldırma seçeneği açıksa (varsayılan kapalı) açık sohbet modeli düşünce kendiliğinden geri kalkar;
+durdurulan ya da yerine başkası açılan model geri kalkmaz. Boşta kalınca kapanan (llama-swap'ta `ttl` verilmiş) modellerde
+bu seçenek yoktur, çünkü boşta kapanma düşmeden ayırt edilemez. İsteklerin onun yanında başka sohbet modeli açmasını da
 önlemek için, birlikte açık kalabilecek her model kümesine bir profil ekleyin. Ad, `only:` ve tanım sırasıyla
 kart kimlikleridir; `pins` geri kalan her modeli **takma adlarıyla birlikte** engeller. Profili panel seçer:
 
@@ -204,7 +213,7 @@ DeepSeek'in DSpark tahminci dosyası `gufo.dirs` içinde bulunursa kullanılır;
 - **Model başına tek süreç** bilinçli bir tercihtir: çökmeleri izole eder, iki niceleme seviyesini
   aynı anda karşılaştırmanızı sağlar. Bedeli, her modelin kendi belleğini istemesidir — üçüncü modeli
   yüklemeden önce telemetri panelini izleyin.
-- **Docker** henüz desteklenmiyor; GPU geçişi + host ağı gerektirdiği için iskelet `docker-compose.yml`
+- **Docker** henüz desteklenmiyor; GPU geçişi + host ağı gerektirdiği için iskelet dosyalar
   yanıltıcıydı ve kaldırıldı.
 
 ## Lisans

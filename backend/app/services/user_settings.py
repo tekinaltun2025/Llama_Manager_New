@@ -14,6 +14,7 @@ DEFAULTS = {
     "runner_default_gpu_layers": 99,
     "idle_unload_minutes": 0,
     "startup_preset": None,
+    "auto_restart": [],  # düşerse geri kaldırılacak çiftlik kartları
 }
 RANGES = {
     "memory_margin_gb": (0, 64),
@@ -28,6 +29,8 @@ def _check(key, value, presets) -> bool:
         return value in ("en", "tr")
     if key == "startup_preset":
         return value is None or (isinstance(value, str) and (presets is None or value in presets))
+    if key == "auto_restart":
+        return isinstance(value, list) and all(isinstance(i, str) for i in value)
     lo, hi = RANGES[key]
     return isinstance(value, int) and not isinstance(value, bool) and lo <= value <= hi
 

@@ -1,4 +1,5 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Body, HTTPException
+import asyncio
 import glob
 import os
 import re
@@ -53,6 +54,20 @@ async def disk_usage():
                 size = None  # kırık kısayol ya da eksik parça
             out.append({"name": f, "size_bytes": size, "link": os.path.islink(path)})
     return {"total_bytes": du.total, "used_bytes": du.used, "free_bytes": du.free, "models": out}
+
+
+@router.get("/hidden")
+async def hidden_models():
+    """Silinip listeden gizlenen modeller; otomatik tarama bunları geri eklemez."""
+    return {"hidden": sorted(model_links._hidden())}
+
+
+@router.post("/hidden/restore")
+async def restore_model(name: str = Body(..., embed=True)):
+    """Gizlenen modeli yeniden gösterir."""
+    if not await asyncio.to_thread(model_links.restore, name):
+        raise HTTPException(status_code=404, detail=L("This model is not hidden.", "Bu model gizli değil."))
+    return {"restored": name, "listed": os.path.exists(os.path.join(settings.MODELS_DIR, os.path.basename(name)))}
 
 
 def _parts(path: str) -> list:

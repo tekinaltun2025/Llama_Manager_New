@@ -1,7 +1,7 @@
 {
   "name": "llama-manager",
   "private": true,
-  "version": "1.0.29",
+  "version": "1.0.30",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,9 +14,7 @@
     "react-router-dom": "^6.20.0",
     "zustand": "^4.4.7",
     "axios": "^1.6.2",
-    "lucide-react": "^0.294.0",
-    "clsx": "^2.0.0",
-    "tailwind-merge": "^2.1.0"
+    "lucide-react": "^0.294.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.1",

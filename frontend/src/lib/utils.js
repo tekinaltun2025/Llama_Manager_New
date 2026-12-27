@@ -1,10 +1,3 @@
-import { clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
-
-export function cn(...inputs) {
-  return twMerge(clsx(inputs));
-}
-
 /** API bellek değerleri GiB'dir; ekranda sistem izleyicisi gibi GB (1000'lik) gösterilir. */
 export const gibToGb = (v) => (v == null ? v : Math.round(((v * 1024 ** 3) / 1e9) * 10) / 10);
 

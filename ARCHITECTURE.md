@@ -22,7 +22,7 @@ and no proxy config.
 | `app/main.py` | App wiring, lifespan (start/stop telemetry), `/api/health`, `/api/config`, static SPA hosting |
 | `app/config.py` | `Settings` (pydantic-settings, `.env`), `_resolve_llama_bin()` GPU-first binary discovery |
 | `app/api/runner.py` | Load/unload/restart, command preview, logs, launch presets |
-| `app/api/gguf.py` | Local model listing, Hugging Face search, download jobs |
+| `app/api/gguf.py` | Model list with header metadata, Hugging Face search, download jobs |
 | `app/api/chat.py` | SSE proxy to `/v1/chat/completions` of the target model's port |
 | `app/api/arena.py` | Parallel A/B run with token/s, latency, similarity |
 | `app/api/studio.py` | `llama-quantize` / `llama-bench` jobs, device + method lists |
@@ -80,17 +80,17 @@ collapsible panel and only falls back to `content`. `think: false` sends
 `chat_template_kwargs: {"enable_thinking": false}` — without it, short answers can be entirely
 consumed by the thinking trace and `content` comes back empty.
 
-### Arena
+### Compare mode
 
-Both models are loaded (auto-loading if requested), then the same prompt is sent to each with
-`chat_template_kwargs.enable_thinking = false` — Arena compares final answers, not thinking traces.
+Both models must be running; `auto_load: true` loads a missing Runner model first. Then the same prompt is sent to each with
+`chat_template_kwargs.enable_thinking = false` — it compares final answers, not thinking traces.
 Metrics per side: `tokens_per_s`, `prompt_tokens_per_s`, `elapsed_ms`; cross-metrics: a token-level
 similarity score and `speedup` with a `faster` field.
 
 ## Frontend
 
 React 18 + Vite + Tailwind + Zustand. Routes: `/` (Home), `/farm`, `/hub` (Hugging Face),
-`/runner` (incl. launch presets; `/studio` redirects here), `/playground`, `/arena`, `/quantize`, `/settings`.
+`/runner` (incl. launch presets; `/studio` redirects here), `/playground` (`/arena` redirects here), `/quantize`, `/settings`.
 
 | File | Role |
 |---|---|
@@ -100,7 +100,7 @@ React 18 + Vite + Tailwind + Zustand. Routes: `/` (Home), `/farm`, `/hub` (Huggi
 | `src/components/layout/Dashboard.jsx` | Sidebar, telemetry top bar (CPU/RAM/VRAM-or-UMA/GPU/temp), terminal drawer |
 | `src/pages/Playground.jsx` | SSE reader, reasoning panel, per-request sampling, `think` toggle |
 | `src/pages/RunnerControl.jsx` | Model cards, flag form, command preview, log view, preset CRUD against `/api/runner/presets` |
-| `src/pages/Arena.jsx` | Two-model comparison and metric display |
+| `src/components/ComparePanel.jsx` | Playground's compare mode: two models, metric display |
 | `src/pages/Studio.jsx` | Quantize/bench job launcher and live output |
 
 All URLs are relative — the SPA works unchanged behind a reverse proxy or on another host, as long as
@@ -118,7 +118,7 @@ Sampling runs in a lifespan task every `TELEMETRY_INTERVAL` seconds and broadcas
 ## Deliberate limits
 
 - One `llama-server` per model: crash isolation and true A/B, at the cost of memory per model.
-- No auth layer: it is a local control plane. Bind it to localhost or put it behind your own proxy
-  before exposing it.
-- Docker is not shipped: GPU pass-through plus host networking made the scaffolded compose file
-  misleading, so it was removed rather than left half-working.
+- Auth is one shared password (`AUTH_PASSWORD`) for other devices; this machine never needs it, and with
+  no password set remote access is refused. There are no user accounts.
+- Docker is not shipped: GPU pass-through plus host networking made the scaffolded files
+  misleading, so they were removed rather than left half-working.

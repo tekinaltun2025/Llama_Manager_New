@@ -23,8 +23,7 @@ def _resolve_llama_bin(name: str) -> str:
 class Settings(BaseSettings):
     # Application
     APP_NAME: str = "llama manager"
-    APP_VERSION: str = "1.0.29"
-    DEBUG: bool = True
+    APP_VERSION: str = "1.0.30"
     
     # Backend Server
     HOST: str = "0.0.0.0"
@@ -54,13 +53,8 @@ class Settings(BaseSettings):
     # Hardware Monitoring
     TELEMETRY_INTERVAL: int = 5  # seconds
     
-    # CORS
-    CORS_ORIGINS: list[str] = [
-        "http://localhost:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:5173",
-        "http://127.0.0.1:3000",
-    ]
+    # Panele başka adresten erişebilecek siteler; panelin kendisi için gerekmez. start.sh --dev Vite'ı ekler
+    CORS_ORIGINS: list[str] = []
     
     class Config:
         env_file = ".env"

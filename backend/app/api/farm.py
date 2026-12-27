@@ -162,7 +162,6 @@ NPU_DEVICE = DEFS["npu"]["device"]
 NPU_FLM = DEFS["npu"]["flm"]
 NPU_PORT = DEFS["npu"]["port"]
 _npu_cache = None  # (zaman, {etiket: footprint}) ya da (zaman, None): flm list başarısız
-_npu_lock = asyncio.Lock()
 _npu_beklenen = False  # panelden başlatıldı, Durdur denmedi (--collect: çöken birim "failed" kalmaz)
 
 # id -> ((ad_en, ad_tr), (açıklama_en, açıklama_tr), tür, birim). tür: model | unit | stt
@@ -175,6 +174,8 @@ GUFO = DEFS.get("gufo")
 GUFO_ID = next((i["id"] for i in DEFS["items"] if i.get("engine")), None)  # modeli config.yaml'da değil, seçim dosyasında
 URLLER = {i["id"]: i["url"] for i in DEFS["items"] if "url" in i}  # çalışırken açılabilen web arayüzü
 _loading: set = set()  # arka planda yüklenmekte olan modeller
+_durduruluyor: set = set()  # Durdur'a basıldı, henüz kapanmadı: açık görülse de yeniden istenmiş sayılmaz
+_basla_kilidi = asyncio.Lock()  # bellek denetimi + başlatma tek parça: eşzamanlı iki başlatma aynı belleği saymaz
 _hatalar: dict = {}  # id -> son başlatma hatası (llama-swap /running hatayı bildirmez)
 _tasks: set = set()
 _gufo_hazirlik = {"ad": None, "hata": None}  # hazırlanan Loom paketi ve son hazırlık hatası
@@ -251,7 +252,7 @@ def _slot_files(id_: str) -> list:
 
 
 def _gerekli_gb(id_: str) -> float:
-    """Model + mmproj dosya boyutu (çok parçalıysa tüm parçalar) x 1.2."""
+    """Model + mmproj dosyaları (çok parçalıysa tüm parçalar) ve bağlam için gereken bellek."""
     try:
         dosyalar = [_stt_yol()] if id_ == "stt" else _slot_files(id_)
         if id_ == GUFO_ID and not dosyalar:
@@ -262,7 +263,24 @@ def _gerekli_gb(id_: str) -> float:
         raise HTTPException(status_code=400, detail=L("Farm config file could not be read.", "Çiftlik ayar dosyası okunamadı."))
     if id_ == GUFO_ID:
         return _gufo_gb(gufo_models.secim_oku(GUFO["state_file"]))
-    return _dosya_gb(dosyalar)
+    return _dosya_gb(dosyalar, *(_slot_baglam(id_) if id_ != "stt" else ()))
+
+
+def _slot_baglam(id_: str) -> tuple:
+    """Yuvanın komutundaki bağlam, KV türleri ve paralel istek sayısı."""
+    lines = open(FARM_CONFIG, encoding="utf-8").read().split("\n")
+    a, b = _slot_span(lines, id_)
+    metin = "\n".join(l for l in lines[a:b] if not l.lstrip().startswith("#"))
+
+    def bul(bayrak, varsayilan):
+        m = re.search(rf"(?:^|\s)(?:{bayrak})[ =]+(\S+)", metin)
+        return m.group(1) if m else varsayilan
+
+    def sayi(bayrak):
+        v = bul(bayrak, "")
+        return int(v) if v.isdigit() else 0
+
+    return (sayi("-c|--ctx-size"), bul("-ctk|--cache-type-k", ""), bul("-ctv|--cache-type-v", ""), sayi("-np|--parallel"))
 
 
 def _gufo_gb(arg: list) -> float:
@@ -270,16 +288,15 @@ def _gufo_gb(arg: list) -> float:
     return gufo_models.akis_gb(arg) or dosya
 
 
-def _dosya_gb(dosyalar: list) -> float:
-    toplam = 0
+def _dosya_gb(dosyalar: list, *baglam) -> float:
     for f in dosyalar:
         try:
-            toplam += memory.dosya_bayt(f)
+            memory.dosya_bayt(f)
         except OSError:
             raise HTTPException(status_code=400, detail=(
                 L(f"Model file not found: {os.path.basename(f)}. Pick another model on the card.",
                   f"Model dosyası bulunamadı: {os.path.basename(f)}. Karttan başka bir model seç.")))
-    return toplam * memory.BAGLAM_PAYI / 1024**3
+    return memory.gerekli_gb(dosyalar, *baglam)
 
 
 _bos_gb = memory.bos_gb
@@ -292,12 +309,54 @@ async def _bellek_kontrol(basla: list, serbest: list):
     st = {i: await _item_status(i, running) for i in set(basla) | set(serbest)}
     gerekli = sum(_gerekli_gb(i) for i in basla if st[i]["durum"] in ("kapali", "hata"))
     bos = _bos_gb() + sum(st[i]["bellek_gb"] or 0 for i in serbest if i not in basla and st[i]["durum"] not in ("kapali", "hata"))
-    memory.kontrol(gerekli, bos)
+    memory.kontrol(gerekli, bos - await _bekleyen_gb(set(serbest) - set(basla)))
+
+
+async def _bekleyen_gb(haric=()) -> float:
+    """Yüklenmekte olan modellerin daha ayırmadığı bellek: boş görünür ama birazdan dolacak."""
+    running, toplam = await _swap_running(), 0.0
+    for i, (_, _, tur, _) in ITEMS.items():
+        if tur == "model" and i not in haric and running.get(i, "") != "ready" and (i in running or i in _loading):
+            try:
+                toplam += max(0, _gerekli_gb(i) - (_rss_gb(_swap_pids(i, _slot_model(i)), ozel=True) or 0))
+            except HTTPException:
+                pass  # dosyası yok: açılamaz
+    for p in process_manager.get_all_processes():
+        if p.status == ModelStatus.LOADING:
+            try:
+                toplam += max(0, process_manager._need_gb(p.model_path, p.params) - (_rss_gb([p.pid] if p.pid else [], ozel=True) or 0))
+            except OSError:
+                pass
+    return toplam + await _npu_bekleyen_gb()
+
+
+async def _npu_bekleyen_gb() -> float:
+    """Yüklenen NPU modelinin daha ayırmadığı bellek."""
+    active, pid = await _unit(NPU_UNIT)
+    if active not in ("active", "activating"):
+        return 0.0
+    info = await _npu_info()
+    if info["durum"] != "yukleniyor":
+        return 0.0
+    return max(0.0, (info["footprint_gb"] or 0) - (_rss_gb([pid] if pid else [], ozel=True) or 0))
+
+
+async def runner_baslat(ad: str, params, force: bool = False):
+    """Runner modelini, çiftlikle ortak başlatma kilidi altında açar."""
+    async with _basla_kilidi:
+        return await process_manager.load_model(ad, params, force=force, bekleyen=await _bekleyen_gb())
 
 
 async def uses_file(real: str) -> bool:
-    """Açık ya da yüklenen bir çiftlik yuvası bu dosyayı (gerçek yol) kullanıyor mu?"""
-    running = await _swap_running()
+    """Açık ya da yüklenen bir çiftlik yuvası bu dosyayı (gerçek yol) kullanıyor mu? Bilinemiyorsa 409."""
+    try:
+        running = await _swap_liste()
+    except httpx.ConnectError:
+        running = {}  # llama-swap çalışmıyor: onda açık model yok
+    except Exception:
+        raise HTTPException(status_code=409, detail=L(
+            "llama-swap did not answer, so it is unknown whether this model is in use. Try again in a moment.",
+            "llama-swap yanıt vermedi; bu modelin kullanılıp kullanılmadığı bilinmiyor. Birazdan yeniden dene."))
     for id_, (_, _, tur, _) in ITEMS.items():
         if tur == "model" and (id_ in running or id_ in _loading):
             try:
@@ -359,10 +418,16 @@ async def _swap(method: str, path: str, **kw):
         return await c.request(method, SWAP + path, **kw)
 
 
+async def _swap_liste() -> dict:
+    """llama-swap'ta açık modeller (id -> durum); yanıt alınamazsa hata verir."""
+    r = await _swap("GET", "/running")
+    r.raise_for_status()
+    return {m["model"]: m.get("state", "") for m in r.json().get("running", [])}
+
+
 async def _swap_running() -> dict:
     try:
-        r = await _swap("GET", "/running")
-        return {m["model"]: m.get("state", "") for m in r.json().get("running", [])}
+        return await _swap_liste()
     except Exception:
         return {}
 
@@ -418,14 +483,16 @@ def _gpu_kib(pid: int, seen: set) -> int:
     return toplam
 
 
-def _rss_gb(pids: list) -> Optional[float]:
-    """Süreçlerin (ve çocuklarının) RSS + ekran kartı belleği, GB."""
+def _rss_gb(pids: list, ozel: bool = False) -> Optional[float]:
+    """Süreçlerin (ve çocuklarının) RSS + ekran kartı belleği, GB. `ozel`: dosya sayfaları sayılmaz
+    (yükleme sırasında modelin okunan dosyası RSS'te görünür ama bellek hâlâ boş sayılır)."""
     total, found, seen = 0, False, set()
     for pid in pids:
         try:
             p = psutil.Process(pid)
             for x in [p] + p.children(recursive=True):
-                total += x.memory_info().rss + _gpu_kib(x.pid, seen) * 1024
+                mem = x.memory_info()
+                total += mem.rss - (mem.shared if ozel else 0) + _gpu_kib(x.pid, seen) * 1024
             found = True
         except psutil.Error:
             pass
@@ -439,6 +506,13 @@ def _pids_by_cmd(*needles: str) -> list:
         if all(n in cmd for n in needles):
             out.append(p.info["pid"])
     return out
+
+
+def _swap_pids(id_: str, model: Optional[str]) -> list:
+    """Kartın süreçleri. Gufo aynı dosyayı ana modelle birlikte açabilir: dosyadan değil kartın adından bulunur."""
+    if not model:
+        return []
+    return _pids_by_cmd(*(("gufo", f"--served-model-name {id_}") if id_ == GUFO_ID else ("llama-server", model)))
 
 
 def _runner_by_file() -> dict:
@@ -470,10 +544,8 @@ async def _item_status(id_: str, running: dict) -> dict:
                 durum = "acik"
             elif state == "starting" or (not state and id_ in _loading):
                 durum = "yukleniyor"
-            # Gufo aynı dosyayı ana modelle birlikte açabilir: süreç dosyadan değil kartın adından bulunur
             rp = runner.get(model) if id_ != GUFO_ID else None
-            aranan = ("gufo", f"--served-model-name {id_}") if id_ == GUFO_ID else ("llama-server", model)
-            pids = [p for p in _pids_by_cmd(*aranan) if not rp or p != rp.pid] if state and model else []
+            pids = [p for p in _swap_pids(id_, model) if not rp or p != rp.pid] if state else []
             if rp:
                 if durum == "kapali":
                     durum = _runner_durum(rp)
@@ -496,11 +568,18 @@ async def _item_status(id_: str, running: dict) -> dict:
         durum, pids = "kapali", []
     if tur == "model" and durum == "kapali" and id_ in _hatalar:
         durum, hata = "hata", L("Start failed: ", "Başlatılamadı: ") + _hatalar[id_]
+    tahmin = None
+    if tur == "model" and durum in ("kapali", "hata"):
+        try:
+            tahmin = round(_gerekli_gb(id_), 1)
+        except HTTPException:
+            pass  # model seçili değil ya da dosyası yok
     return {
         "id": id_, "ad": ad, "aciklama": aciklama, "tur": tur, "durum": durum,
         "bellek_gb": _rss_gb(pids) if durum in ("acik", "yukleniyor") else None,
         "hata": hata, "dene": DENE[id_]["kind"] if id_ in DENE and durum == "acik" else None,
-        "url": URLLER.get(id_) if durum == "acik" else None,
+        "url": URLLER.get(id_) if durum == "acik" else None, "tahmin_gb": tahmin,
+        "otomatik": id_ in user_settings.load()["auto_restart"] if id_ in SWAP_PARTNER and _suresiz(id_) else None,
         **({"model": model, "runner_acik": model in runner, "sabit": id_ in SABIT} if tur == "model" else {}),
         **({"model": os.path.basename(_stt_yol())} if tur == "stt" else {}),
         **extra,
@@ -570,6 +649,7 @@ async def _start(id_: str):
     tur, ayr = ITEMS[id_][2], ITEMS[id_][3]
     if tur == "model":
         _hatalar.pop(id_, None)
+        _durduruluyor.discard(id_)
         _loading.add(id_)
         if id_ in SWAP_PARTNER:  # sohbet modeli: elle açıldı, kilit istekten önce ona göre ayarlanır
             manual.add(id_, SWAP_PARTNER[id_])
@@ -583,17 +663,24 @@ async def _start(id_: str):
         await _systemctl("start", ayr, id_)
 
 
+def _kapananlari_dus(running: dict):
+    """Kapanan kartı "durduruluyor" listesinden çıkarır: bundan sonra açılırsa yeni bir istektir."""
+    _durduruluyor.intersection_update(i for i, s in running.items() if s not in ("stopping", "stopped", "shutdown"))
+
+
 async def _stop(id_: str):
     tur, ayr = ITEMS[id_][2], ITEMS[id_][3]
     if tur == "model":
         _loading.discard(id_)
+        _durduruluyor.add(id_)
         _hatalar.pop(id_, None)
         try:
             if id_ in SWAP_PARTNER:
                 manual.remove(id_)
             await _swap("POST", f"/api/models/unload/{id_}", timeout=60)
             await _kilit()
-        except httpx.HTTPError:
+            _kapananlari_dus(await _swap_liste())
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
             pass  # çiftlik zaten kapalı
     elif tur == "stt":
         await _exec(*SYSTEMCTL, "stop", ayr)
@@ -636,8 +723,11 @@ def _suresiz(id_: str) -> bool:
     """Kart boşta kapanmıyor mu (ttl 0)? Süreli kartın kapanması düşme sayılmaz."""
     if id_ == GUFO_ID:
         return True
-    lines = open(FARM_CONFIG, encoding="utf-8").read().splitlines()
-    a, b = _slot_span(lines, id_)
+    try:
+        lines = open(FARM_CONFIG, encoding="utf-8").read().splitlines()
+    except OSError:
+        return False
+    a, b = _slot_span(lines, id_) or (0, 0)
     return any(re.match(r"^\s*ttl:\s*0\s*(#.*)?$", l) for l in lines[a:b])
 
 
@@ -655,14 +745,26 @@ async def yeni_secim(ad: str):
 
 
 async def elle_tur(now: float):
-    """Bir tur: kilidi korur, düşen elle açılmış modeli (yalnızca onu) bellek yetiyorsa geri açar.
-    Turda en çok bir model açılır ve yüklenen varken beklenir: onun belleği henüz ölçülemez."""
+    """Bir tur: kilidi korur; otomatik geri kaldırması açık olan kart düşmüşse bellek yetiyorsa geri açar.
+    Turda en çok bir model açılır ve yüklenen varken beklenir."""
     await _kilit()
-    r = await _swap("GET", "/running")  # yanıt yoksa tur atlanır: "hepsi düştü" sanılmasın
-    r.raise_for_status()
-    running = {m["model"]: m.get("state", "") for m in r.json().get("running", [])}
+    running = await _swap_liste()  # yanıt yoksa tur atlanır: "hepsi düştü" sanılmasın
+    if _basla_kilidi.locked():
+        return  # kullanıcı bir model başlatıyor: sonraki turda bakılır
+    async with _basla_kilidi:
+        await _geri_kaldir(now, running)
+
+
+async def _geri_kaldir(now: float, running: dict):
+    otomatik = user_settings.load()["auto_restart"]
+    _kapananlari_dus(running)
     yukleniyor = (_loading or any(s != "ready" for s in running.values())
                   or any(p.status == ModelStatus.LOADING for p in process_manager.get_all_processes()))
+    for id_ in otomatik:  # açık görülen kart, elle başlatılmamış olsa da istenmiş sayılır
+        rakip = SWAP_PARTNER.get(id_, [])
+        if (id_ in SWAP_PARTNER and running.get(id_) == "ready" and id_ not in manual.load() and id_ not in _durduruluyor
+                and not any(r in running or r in _loading or r in manual.load() for r in rakip) and _suresiz(id_)):
+            manual.add(id_)
     for id_ in manual.load():
         if id_ not in ITEMS:
             continue
@@ -670,16 +772,19 @@ async def elle_tur(now: float):
             manual.saglam(id_, now)
         elif id_ in running or id_ in _loading:
             continue
-        elif not _suresiz(id_):
-            manual.remove(id_)  # boşta kapandı: kilidi de bırakır (sonraki tur)
+        elif id_ not in otomatik or not _suresiz(id_) or manual.bitti(id_) or any(r in running for r in SWAP_PARTNER.get(id_, [])):
+            # geri kaldırılmayacak, boşta kapandı, denemeleri bitti ya da yerine başkası açıldı: kilidi de bırakır (sonraki tur)
+            manual.remove(id_)
         elif manual.sirada(id_, now) and not yukleniyor:
             try:
                 await _bellek_kontrol([id_], [])
             except HTTPException as e:
                 _hatalar[id_] = e.detail  # bellek boşalınca yeniden denenir
                 continue
+            if id_ not in manual.load():
+                continue  # denetim sürerken Durdur'a basıldı
             manual.denendi(id_, now)
-            print(f"Restarting manually opened model: {id_}")
+            print(f"Restarting dropped model: {id_}")
             await _start(id_)
             return
     await process_manager.restore_dropped(now, not yukleniyor)
@@ -706,6 +811,13 @@ async def _unload(model_name: str):
 async def preset(ad: str):
     _known(PRESETS, ad)
     basla = [i for e, i in PRESETS[ad] if e == "start" and ITEMS[i][2] == "model"]
+    if not basla:
+        return await _preset(ad, basla)  # yalnızca durduran düzen başlatma kilidini beklemez
+    async with _basla_kilidi:
+        return await _preset(ad, basla)
+
+
+async def _preset(ad: str, basla: list):
     if basla:
         serbest = [i for e, i in PRESETS[ad] if e == "stop" and ITEMS[i][2] == "model"]
         await _bellek_kontrol(basla, serbest + [p for i in basla for p in SWAP_PARTNER.get(i, [])])
@@ -893,11 +1005,12 @@ async def addresses() -> list:
 async def apply_startup_preset() -> Optional[str]:
     """Panel açılışında Ayarlar'daki başlangıç düzenini bir kez uygular. Yalnızca ayar seçiliyse,
     hiçbir şey çalışmıyorsa ve bellek yetiyorsa (düzenin kendi denetimi). Varsayılan: yok."""
-    ad = user_settings.load(PRESETS)["startup_preset"]
+    ayar = user_settings.load(PRESETS)
+    ad = ayar["startup_preset"]
     if not ad:
         return None
-    if manual.load() or process_manager.dropped:
-        print(f"Startup preset '{ad}' skipped: a manually opened model comes back instead.")
+    if set(manual.load()) & set(ayar["auto_restart"]) or process_manager.dropped:
+        print(f"Startup preset '{ad}' skipped: a dropped model comes back instead.")
         return "skipped"
     try:  # llama-swap henüz ayakta değilse "hiçbir şey çalışmıyor" sanılmasın
         (await _swap("GET", "/running")).raise_for_status()
@@ -1010,7 +1123,7 @@ async def try_item(id_: str, request: Request):
 
 @router.post("/npu/start")
 async def npu_start():
-    async with _npu_lock:
+    async with _basla_kilidi:
         info = await _npu_info()
         if not info["uygun"]:
             raise HTTPException(status_code=409, detail=info["neden"])
@@ -1023,7 +1136,7 @@ async def npu_start():
         gerekli, bos = info["footprint_gb"], _bos_gb()
         if gerekli is None:
             raise HTTPException(status_code=409, detail=L("Memory need of this NPU model is unknown.", "Bu NPU modelinin bellek ihtiyacı bilinmiyor."))
-        memory.kontrol(gerekli, bos)
+        memory.kontrol(gerekli, bos - await _bekleyen_gb())
         if info["durum"] == "hata":
             await _exec(*SYSTEMCTL, "reset-failed", NPU_UNIT)
         rc, _ = await _exec("systemd-run", *SYSTEMCTL[1:], "--unit", NPU_UNIT.removesuffix(".service"), "--collect",
@@ -1062,9 +1175,15 @@ async def start(id_: str):
     _known(ITEMS, id_)
     if id_ == GUFO_ID:
         _gufo_hazirlik["hata"] = None
+    async with _basla_kilidi:
+        return await _baslat(id_)
+
+
+async def _baslat(id_: str):
     if ITEMS[id_][2] in ("model", "stt"):
         if (await _item_status(id_, await _swap_running()))["durum"] not in ("kapali", "hata"):
             if id_ in SWAP_PARTNER and id_ in await _swap_running():
+                _durduruluyor.discard(id_)
                 manual.add(id_, SWAP_PARTNER[id_])  # istekle açılmıştı, artık kullanıcı istiyor
                 await _kilit()
             return {"durum": "tamam"}
@@ -1080,6 +1199,7 @@ async def stop(id_: str):
     _known(ITEMS, id_)
     if ITEMS[id_][2] == "model":
         manual.remove(id_)
+        _durduruluyor.add(id_)
         running = await _swap_running()
         rid = (await _item_status(id_, running)).get("runner_id")
         if rid:  # Runner Control'de de açık
@@ -1091,13 +1211,36 @@ async def stop(id_: str):
     return {"durum": "tamam"}
 
 
+@router.post("/{id_}/auto-restart")
+async def auto_restart(id_: str, govde: dict = Body(...)):
+    """Kart düşerse kendiliğinden geri kalksın mı? Kapalı bir modeli açmaz."""
+    if id_ not in SWAP_PARTNER:
+        raise HTTPException(status_code=404, detail=L("Unknown item", "Bilinmeyen öğe"))
+    on = govde.get("on")
+    if not isinstance(on, bool):
+        raise HTTPException(status_code=400, detail=L("\"on\" must be true or false.", "\"on\" true ya da false olmalı."))
+    if on and not _suresiz(id_):
+        raise HTTPException(status_code=400, detail=L("This model closes itself when idle, so it cannot be brought back.",
+                                                      "Bu model boşta kalınca kendiliğinden kapanır, geri kaldırılamaz."))
+    if on and id_ not in await _swap_running() and id_ not in _loading:
+        manual.remove(id_)  # önceden düşmüş: ayar açıldı diye yüklenmesin
+    ids = [i for i in user_settings.load(PRESETS)["auto_restart"] if i != id_] + [id_] * on
+    user_settings.update({"auto_restart": ids}, PRESETS)
+    return {"durum": "tamam", "otomatik": on}
+
+
 async def _gufo_sec(arg: list):
+    async with _basla_kilidi:
+        await _gufo_yaz(arg)
+
+
+async def _gufo_yaz(arg: list):
     """Seçimi yazar. Kart açıksa yalnızca o kapanıp yeni modelle açılır; yeni model sığmıyorsa hiçbir şey değişmez."""
     running = await _swap_running()
     acik = GUFO_ID in _loading or GUFO_ID in running
     if acik:
         kendi = (await _item_status(GUFO_ID, running))["bellek_gb"] or 0
-        memory.kontrol(_gufo_gb(arg), _bos_gb() + kendi)
+        memory.kontrol(_gufo_gb(arg), _bos_gb() + kendi - await _bekleyen_gb({GUFO_ID}))
     try:
         gufo_models.secim_yaz(GUFO["state_file"], arg)
     except OSError:

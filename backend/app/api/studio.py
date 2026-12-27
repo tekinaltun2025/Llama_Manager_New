@@ -2,6 +2,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional
 
+from app.api import farm
+from app.services import memory
 from app.services.studio_manager import studio_manager
 from app.i18n import L
 
@@ -43,12 +45,18 @@ async def quantize_model(req: QuantizeRequest):
         )
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except FileExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     return job.to_dict()
 
 
 @router.post("/bench")
 async def benchmark_model(req: BenchRequest):
     try:
+        gerekli = memory.gerekli_gb([studio_manager.resolve_path(req.model_path)], req.n_prompt + req.n_gen)
+        memory.kontrol(gerekli, memory.bos_gb() - await farm._bekleyen_gb())
         job = studio_manager.start_bench(
             req.model_path,
             n_threads=req.n_threads,

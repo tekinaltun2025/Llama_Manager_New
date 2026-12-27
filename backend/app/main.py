@@ -12,7 +12,9 @@ from app import auth
 from app.auth import AuthMiddleware
 from app.api import models, runner, chat, websockets, hardware, gguf, arena, studio, farm
 from app.services.process_manager import process_manager
+from app.services.studio_manager import studio_manager
 from app.services import idle, gufo_models, manual, model_links, usage, user_settings
+from app.services.hf_downloader import hf_downloader
 from app.services.websocket_manager import connection_manager
 from app.services.hardware_monitor import hardware_monitor # Bu dosyayı önceki projeden alacağız
 
@@ -37,6 +39,8 @@ async def lifespan(app: FastAPI):
     adopted = await process_manager.adopt_existing()
     if adopted:
         print(f"Devralınan süreçler: {', '.join(adopted)}")
+    hf_downloader.load()  # önceki oturumun indirmeleri (yarım kalanlar duraklatılmış)
+    studio_manager.clean_leftovers(settings.MODELS_DIR)
     # Boşta durdurma döngüsü (ayar 0 iken bir şey yapmaz) ve ayarlıysa bir kez başlangıç düzeni
     tasks = [asyncio.create_task(model_links.loop()), asyncio.create_task(gufo_models.loop(farm.GUFO)), asyncio.create_task(idle.loop()), asyncio.create_task(usage.loop()), asyncio.create_task(farm.apply_startup_preset()), asyncio.create_task(manual.loop(farm.elle_tur))]
 
@@ -121,6 +125,8 @@ async def get_settings():
 
 @app.put("/api/settings")
 async def put_settings(changes=Body(...)):
+    if isinstance(changes, dict):
+        changes.pop("auto_restart", None)  # yalnızca karttan değişir; eski kalmış form onu ezmesin
     return {"values": user_settings.update(changes, farm.PRESETS), "defaults": user_settings.DEFAULTS,
             "ranges": user_settings.RANGES, "presets": _preset_list()}
 

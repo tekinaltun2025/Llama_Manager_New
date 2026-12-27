@@ -80,7 +80,7 @@ def test_arena_autoload_409(pm, monkeypatch):
         return "http://x"
 
     monkeypatch.setattr(farm, "chat_url", ready)
-    r = client.post("/api/arena/compare", json={"model_a": "m.gguf", "model_b": "qwen4", "source_b": "farm", "prompt": "hi"})
+    r = client.post("/api/arena/compare", json={"model_a": "m.gguf", "model_b": "qwen4", "source_b": "farm", "prompt": "hi", "auto_load": True})
     assert r.status_code == 409 and "Not enough memory" in r.json()["detail"]
 
 
@@ -357,6 +357,7 @@ def test_rediscovery_without_registry_uses_default_params(pm, tmp_path, monkeypa
     assert asyncio.run(pm.adopt_units()) == ["llama-runner-9005"]
     p = pm.active_processes["llama-runner-9005"]
     assert (p.port, p.status, p.unit) == (9005, ModelStatus.LOADING, "llama-runner-9005")
+    assert "9005" not in (tmp_path / ".runner-units.json").read_text()  # tahmini ayar gerçek diye kaydedilmez
 
 
 def test_concurrent_loads_get_distinct_ports_and_one_unit_per_model(pm, tmp_path):

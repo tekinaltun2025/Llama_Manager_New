@@ -112,7 +112,8 @@ def test_spa_fallback_does_not_leave_dist():
     assert "AUTH_PASSWORD" not in r.text
 
 
-def test_cross_origin_and_foreign_host_refused():
+def test_cross_origin_and_foreign_host_refused(monkeypatch):
+    monkeypatch.setattr(settings, "CORS_ORIGINS", ["http://localhost:5173"])
     local = as_client("127.0.0.1")
     assert local.get("/api/farm/status", headers={"Origin": "http://evil.example"}).status_code == 403
     assert local.post("/api/auth/logout", headers={"Origin": "null"}).status_code == 403

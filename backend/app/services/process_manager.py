@@ -213,7 +213,8 @@ class ProcessManager:
                 info = ActiveModelProcess(**{**entry, "pid": pid, "status": ModelStatus.LOADING, "unit": unit})
             except (TypeError, ValueError):  # kayıt yok ya da bozuk: süreç komutundan kur
                 info = self._unit_from_cmdline(unit, pid, port)
-            kept[unit] = info.model_dump(mode="json", exclude={"pid", "status"})  # kayıtta gerçek dosya adı kalır
+            if unit not in self._guessed:  # tahmini ayar kaydedilirse sonraki açılışta gerçek sanılır
+                kept[unit] = info.model_dump(mode="json", exclude={"pid", "status"})  # kayıtta gerçek dosya adı kalır
             if info.model_name in self.active_processes:
                 # Aynı model başka bir birimde de çalışıyor: ikisini de göster (ikisi de durdurulabilsin)
                 info.model_name = f"{info.model_name} :{info.port}"
@@ -431,10 +432,6 @@ class ProcessManager:
         if params.type_v:
             cmd.extend(["--cache-type-v", params.type_v])
 
-        # Speculative decoding
-        if params.n_draft > 0:
-            cmd.extend(["--draft-max", str(params.n_draft)])
-
         # LoRA
         if params.lora_adapter:
             cmd.extend(["--lora", params.lora_adapter])
@@ -469,13 +466,15 @@ class ProcessManager:
             mp = os.path.join(settings.MODELS_DIR, params.mmproj)  # mutlak yolsa olduğu gibi kalır
             if os.path.isfile(mp):
                 paths.append(mp)
-        return memory.gerekli_gb(paths)
+        slots = params.n_parallel if params.n_parallel > 1 else 0  # 1 ise bayrak verilmez, llama-server seçer
+        return memory.gerekli_gb(paths, params.n_ctx, params.type_k, params.type_v, slots)
 
     async def load_model(
-        self, model_name: str, params: LlamaServerParams, force: bool = False
+        self, model_name: str, params: LlamaServerParams, force: bool = False, bekleyen: float = 0
     ) -> ActiveModelProcess:
         """llama-server başlatır: systemd varsa ayrı kullanıcı biriminde, yoksa alt süreç olarak.
-        Bellek yetmiyorsa 409 (force=True denetimi atlar)."""
+        Bellek yetmiyorsa 409 (force=True denetimi atlar).
+        `bekleyen`: yüklenmekte olan modellerin henüz ayırmadığı bellek (GB)."""
         existing = self.active_processes.get(model_name)
         if existing and existing.status in (ModelStatus.RUNNING, ModelStatus.LOADING):
             return existing  # çalışıyor ya da yükleniyor: ikinci kopya başlatma
@@ -494,7 +493,7 @@ class ProcessManager:
             raise FileNotFoundError(L(f"Model file or a split part not found: {model_path}",
                                       f"Model dosyası ya da bir parçası bulunamadı: {model_path}"))
         if not force:
-            memory.kontrol(gerekli, memory.bos_gb())
+            memory.kontrol(gerekli, memory.bos_gb() - bekleyen)
 
         # Port ve kayıt ilk await'ten önce ayrılır: asyncio'da bu blok bölünmez, eşzamanlı
         # iki istek aynı portu alamaz; aynı model için ikinci istek yukarıda LOADING kaydı görür.
@@ -604,7 +603,7 @@ class ProcessManager:
             del self.active_processes[model_name]
             self._used_ports.discard(info.port)
             self._forget_unit(info.unit)
-            if info.status == ModelStatus.RUNNING and info.unit not in self._guessed:
+            if info.status == ModelStatus.RUNNING and (info.unit or info.pid) not in self._guessed:
                 self.dropped[model_name] = info
             await self._notify_update()
 
@@ -673,8 +672,8 @@ class ProcessManager:
         info = self.active_processes[model_name]
         if (info.unit or info.pid) in self._guessed:
             raise HTTPException(status_code=409, detail=L(
-                f"{model_name}: launch settings are unknown (found running at startup). Stop it and start it again from Runner Control.",
-                f"{model_name}: başlatma ayarları bilinmiyor (açılışta çalışır bulundu). Durdurup Runner Control'den yeniden başlat."))
+                f"{model_name}: launch settings are unknown (found running at startup). Stop it and start it again from Advanced start.",
+                f"{model_name}: başlatma ayarları bilinmiyor (açılışta çalışır bulundu). Durdurup Gelişmiş başlatma sayfasından yeniden başlat."))
         # Kayıttaki gerçek dosya adı ("m.gguf :9002" gibi liste adı değil) ve kayıtlı parametreler
         file_name = os.path.relpath(info.model_path, settings.MODELS_DIR)
         await self.unload_model(model_name)
@@ -768,9 +767,6 @@ class ProcessManager:
         if os.path.exists(path):
             os.remove(path)
         return True
-
-    def get_preset(self, name: str) -> Optional[ServerPreset]:
-        return self.presets.get(_preset_name(name))
 
     def get_process_by_model(self, model_name: str) -> Optional[ActiveModelProcess]:
         return self.active_processes.get(model_name)

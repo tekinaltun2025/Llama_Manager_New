@@ -5,14 +5,23 @@ biriktirir ve REST üzerinden durum/log sorgulanabilir hale getirir.
 """
 
 import asyncio
+import glob
 import json
 import os
+import re
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+import psutil
+
 from app.config import settings
 from app.i18n import L
+
+
+def _taken(path: str) -> str:
+    return L(f"A file with this name already exists: {os.path.basename(path)}",
+             f"Bu adda bir dosya zaten var: {os.path.basename(path)}")
 
 
 class StudioJob:
@@ -29,6 +38,8 @@ class StudioJob:
         self.result: Optional[Dict[str, Any]] = None
         self.error: Optional[str] = None
         self.process: Optional[asyncio.subprocess.Process] = None
+        self.output_path: Optional[str] = None  # bitince verilecek ad; o zamana dek `partial` yazılır
+        self.partial: Optional[str] = None
 
     def to_dict(self, include_output: bool = True) -> Dict[str, Any]:
         d = {
@@ -61,10 +72,10 @@ class StudioManager:
     def _register(self, job: StudioJob) -> None:
         self.jobs[job.id] = job
         self._order.append(job.id)
-        # eski işleri temizle
-        while len(self._order) > self.MAX_JOBS:
-            old = self._order.pop(0)
-            self.jobs.pop(old, None)
+        # eski işleri temizle (sürenler kalır)
+        for old in [j for j in self._order if self.jobs[j].status != "running"][:max(0, len(self._order) - self.MAX_JOBS)]:
+            self._order.remove(old)
+            del self.jobs[old]
 
     @staticmethod
     def resolve_path(model_path: str) -> str:
@@ -74,29 +85,52 @@ class StudioManager:
         candidate = os.path.join(settings.MODELS_DIR, model_path)
         return candidate
 
+    @staticmethod
+    def clean_leftovers(folder: str) -> None:
+        """Panel iş sürerken kapandıysa kalan yarım çıktıları siler. Addaki süreç numarası (panel)
+        yaşıyorsa ya da dosya hâlâ bir sürecin komutundaysa (llama-quantize panelden uzun yaşadı) dokunmaz."""
+        kullanilan = {os.path.basename(a) for p in psutil.process_iter(["cmdline"]) for a in p.info["cmdline"] or []}
+        for path in glob.glob(os.path.join(glob.escape(folder), "**", "*.gguf.quantize-*.part"), recursive=True):
+            m = re.search(r"\.quantize-(\d+)-[0-9a-f]{12}\.part$", path)
+            if m and not psutil.pid_exists(int(m.group(1))) and os.path.basename(path) not in kullanilan:
+                try:
+                    os.unlink(path)
+                except OSError as e:
+                    print(f"Leftover quantize file could not be deleted: {e}")
+
     async def _run(self, job: StudioJob, cwd: Optional[str] = None) -> None:
+        error = None
         try:
+            if job.status != "running":
+                return  # başlamadan iptal edildi
             job.process = await asyncio.create_subprocess_exec(
                 *job.command,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 cwd=cwd,
             )
+            if job.status != "running":
+                job.process.terminate()  # süreç açılırken iptal edildi
             assert job.process.stdout is not None
             async for raw in job.process.stdout:
                 line = raw.decode(errors="replace").rstrip()
                 job.output.append(line)
             job.exit_code = await job.process.wait()
-            job.status = "done" if job.exit_code == 0 else "failed"
-            if job.status == "failed" and not job.error:
-                job.error = f"process exited with code {job.exit_code}"
+            if job.exit_code != 0:
+                error = f"process exited with code {job.exit_code}"
+            elif job.partial and job.status == "running":
+                if os.path.lexists(job.output_path):
+                    raise FileExistsError(_taken(job.output_path))
+                os.rename(job.partial, job.output_path)
         except FileNotFoundError as e:
-            job.status = "failed"
-            job.error = f"binary not found: {e}"
+            error = f"binary not found: {e}" if job.process is None else str(e)
         except Exception as e:  # noqa: BLE001
-            job.status = "failed"
-            job.error = str(e)
+            error = str(e)
         finally:
+            if job.partial and os.path.lexists(job.partial):
+                os.unlink(job.partial)
+            if job.status == "running":  # iptal edilen iş "cancelled" kalır
+                job.status, job.error = ("failed", error) if error else ("done", None)
             job.finished_at = datetime.now().isoformat(timespec="seconds")
 
     # ---------- quantize ----------
@@ -121,6 +155,18 @@ class StudioManager:
         out_dir = os.path.dirname(src) or settings.MODELS_DIR
         dst = os.path.join(out_dir, os.path.basename(output_name))
 
+        if not os.path.basename(dst)[:-len(".gguf")].strip():
+            raise ValueError(L("Enter a name for the output file.", "Çıktı dosyası için bir ad yaz."))
+        job_id = uuid.uuid4().hex[:12]
+        partial = None if dry_run else f"{dst}.quantize-{os.getpid()}-{job_id}.part"
+        if partial:
+            if os.path.realpath(dst) == os.path.realpath(src):
+                raise ValueError(L("The output cannot be the source file.", "Çıktı, kaynak dosyanın kendisi olamaz."))
+            if os.path.lexists(dst):
+                raise FileExistsError(_taken(dst))
+            if any(j.partial and j.output_path == dst and not j.finished_at for j in self.jobs.values()):
+                raise FileExistsError(L("Another job is writing a file with the same name.", "Başka bir iş aynı adlı dosyayı yazıyor."))
+
         # DİKKAT: llama-quantize thread sayısını bayrak değil, konumsal argüman
         # olarak alır: llama-quantize kaynak hedef TÜR [nthreads]
         cmd = [settings.LLAMA_QUANTIZE_PATH]
@@ -132,12 +178,13 @@ class StudioManager:
             cmd.append("--pure")
         if dry_run:
             cmd.append("--dry-run")
-        cmd += [src, dst, method]
+        cmd += [src, partial or dst, method]
         if n_threads:
             cmd.append(str(n_threads))
 
-        job = StudioJob(uuid.uuid4().hex[:12], "quantize", os.path.basename(src), cmd)
+        job = StudioJob(job_id, "quantize", os.path.basename(src), cmd)
         job.result = {"output_path": dst, "method": method, "dry_run": dry_run}
+        job.output_path, job.partial = dst, partial
         self._register(job)
         asyncio.create_task(self._run(job))
         return job
@@ -256,14 +303,15 @@ class StudioManager:
 
     def cancel_job(self, job_id: str) -> bool:
         job = self.jobs.get(job_id)
-        if not job or job.status != "running" or not job.process:
+        if not job or job.status != "running":
             return False
-        try:
-            job.process.terminate()
-            job.status = "cancelled"
-            return True
-        except ProcessLookupError:
-            return False
+        job.status = "cancelled"
+        if job.process:
+            try:
+                job.process.terminate()
+            except ProcessLookupError:
+                pass
+        return True
 
     async def list_devices(self) -> List[str]:
         """llama-bench --list-devices çıktısından gerçek cihaz adlarını süzer.

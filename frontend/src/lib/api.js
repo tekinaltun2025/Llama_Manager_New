@@ -26,6 +26,8 @@ export const modelsApi = {
   list: () => api.get('/models/'),
   disk: () => api.get('/models/disk'),
   remove: (name) => api.delete(`/models/${encodeURIComponent(name)}`),
+  hidden: () => api.get('/models/hidden'),
+  restore: (name) => api.post('/models/hidden/restore', { name }),
 };
 
 // Düzenlenebilir ayarlar
@@ -40,17 +42,17 @@ export const ggufApi = {
   hfSearch: (query, authors, limit, sort, fits) =>
     api.post('/gguf/hf/search', { query, authors, limit, sort, fits }),
   hfRepoFiles: (modelId) => api.get(`/gguf/hf/repo/${encodeURIComponent(modelId)}`),
-  startDownload: (modelId, filename, targetDir) =>
-    api.post('/gguf/download', { model_id: modelId, filename, target_dir: targetDir }),
+  startDownload: (modelId, filename) =>
+    api.post('/gguf/download', { model_id: modelId, filename }),
   listDownloads: () => api.get('/gguf/downloads'),
   pauseDownload: (downloadId) => api.post(`/gguf/downloads/${downloadId}/pause`),
   cancelDownload: (downloadId) => api.post(`/gguf/downloads/${downloadId}/cancel`),
   dismissDownload: (downloadId) => api.delete(`/gguf/downloads/${downloadId}`),
 };
 
-// Hardware API
-export const hardwareApi = {
-  metrics: () => api.get('/hardware/metrics'),
+// Panelin kendi sağlığı (üst çubuktaki durum göstergesi)
+export const healthApi = {
+  check: () => api.get('/health', { timeout: 5000 }),
 };
 
 // Ana sayfa: anlık hız ve günlük token toplamları
@@ -68,6 +70,7 @@ export const farmApi = {
   preset: (ad) => api.post(`/farm/preset/${ad}`),
   runnerStop: (ad) => api.post(`/farm/runner/${encodeURIComponent(ad)}/stop`),
   log: (id) => api.get(`/farm/${id}/log`),
+  autoRestart: (id, on) => api.post(`/farm/${id}/auto-restart`, { on }),
   // Deneme kutusu: ses/görsel dosyası ya da okunacak yazı (tts ses döndürür)
   tryFile: (id, file) => {
     const f = new FormData();
@@ -87,15 +90,11 @@ export const runnerApi = {
   loadModel: (model_name, params, force = false) => api.post('/runner/load', { model_name, params, force }),
   previewCommand: (model_name, params) =>
     api.post('/runner/preview', { model_name, params }),
-  unload: (model_name) => api.post(`/runner/unload/${encodeURIComponent(model_name)}`),
+  estimate: (body) => api.post('/runner/estimate', body),
   unloadModel: (model_name) => api.post(`/runner/unload/${encodeURIComponent(model_name)}`),
-  listActive: () => api.get('/runner/active'),
-  getLogs: (model_name, lines = 100) =>
-    api.get(`/runner/logs/${encodeURIComponent(model_name)}`, { params: { lines } }),
   listPresets: () => api.get('/runner/presets'),
   savePreset: (name, { params }) =>
     api.post('/runner/presets', { name, params }),
-  getPreset: (name) => api.get(`/runner/presets/${encodeURIComponent(name)}`),
   deletePreset: (name) => api.delete(`/runner/presets/${encodeURIComponent(name)}`),
 };
 
@@ -106,8 +105,6 @@ export const chatApi = {
   // Çalışan modellere bağlanma bilgisi (base URL, model adı)
   connect: () => api.get('/chat/connect'),
   addresses: () => api.get('/chat/addresses'),
-  chat: (model_name, prompt, params) =>
-    api.post('/chat', { model_name, prompt, ...params }, { responseType: 'text' }),
 };
 
 // Studio API (MODÜL E)
@@ -126,7 +123,6 @@ export const studioApi = {
 // Arena API (MODÜL C)
 export const arenaApi = {
   compare: (payload) => api.post('/arena/compare', payload),
-  similarity: (text_a, text_b) => api.get('/arena/similarity', { params: { text_a, text_b } }),
 };
 
 export default api;

@@ -1,7 +1,10 @@
 """MODÜL B: llama-server süreç yönetim API'leri."""
-from fastapi import APIRouter, HTTPException
-from typing import List, Optional
+import os
+from typing import List
 
+from fastapi import APIRouter, HTTPException
+
+from app.config import settings
 from app.models.schemas import (
     LoadModelRequest,
     ActiveModelProcess,
@@ -10,9 +13,11 @@ from app.models.schemas import (
     SavePresetRequest,
     CommandPreviewRequest,
     CommandPreviewResponse,
+    EstimateRequest,
 )
 from app.api import farm
-from app.services.process_manager import process_manager
+from app.services import memory, user_settings
+from app.services.process_manager import _model_file, process_manager
 from app.i18n import L
 
 router = APIRouter(prefix="/api/runner", tags=["runner"])
@@ -22,7 +27,7 @@ router = APIRouter(prefix="/api/runner", tags=["runner"])
 async def load_model(request: LoadModelRequest):
     """Bir modeli llama-server ile başlatır."""
     try:
-        process_info = await process_manager.load_model(request.model_name, request.params, force=request.force)
+        process_info = await farm.runner_baslat(request.model_name, request.params, request.force)
         await farm.yeni_secim(request.model_name)
         return process_info
     except HTTPException:
@@ -42,6 +47,19 @@ async def preview_command(req: CommandPreviewRequest):
         raise  # 400: geçersiz model adı
     except Exception as e:
         raise HTTPException(status_code=500, detail=L(f"Preview failed: {str(e)}", f"Önizleme başarısız: {str(e)}"))
+
+
+@router.post("/estimate")
+async def estimate(req: EstimateRequest):
+    """Başlatmadan önce bellek tahmini; `/load` ile aynı hesap. Hiçbir şeyi başlatmaz."""
+    path = _model_file(os.path.relpath(req.model_path, settings.MODELS_DIR) if os.path.isabs(req.model_path) else req.model_path)
+    params = LlamaServerParams(n_ctx=req.n_ctx, mmproj=req.mmproj_path, n_parallel=req.n_parallel, type_k=req.type_k, type_v=req.type_v)
+    try:
+        need = process_manager._need_gb(path, params)
+    except OSError:
+        raise HTTPException(status_code=404, detail=L("Model file or a split part not found", "Model dosyası ya da bir parçası bulunamadı"))
+    free, margin = max(0, memory.bos_gb() - await farm._bekleyen_gb()), user_settings.load()["memory_margin_gb"]
+    return {"need_gb": round(need, 1), "free_gb": round(free, 1), "margin_gb": margin, "fits": need <= free - margin}
 
 
 @router.post("/unload/{model_name:path}")
@@ -94,35 +112,9 @@ async def save_preset(req: SavePresetRequest):
     return process_manager.save_preset(req)
 
 
-@router.get("/presets/{name}", response_model=ServerPreset)
-async def get_preset(name: str):
-    preset = process_manager.get_preset(name)
-    if not preset:
-        raise HTTPException(status_code=404, detail=L("Preset not found", "Ön ayar bulunamadı"))
-    return preset
-
-
 @router.delete("/presets/{name}")
 async def delete_preset(name: str):
     ok = process_manager.delete_preset(name)
     if not ok:
         raise HTTPException(status_code=404, detail=L("Preset not found", "Ön ayar bulunamadı"))
     return {"status": "deleted"}
-
-
-@router.post("/load-from-preset/{preset_name}", response_model=ActiveModelProcess)
-async def load_from_preset(preset_name: str, model_name: str):
-    """Bir preset'i kullanarak modeli başlatır."""
-    preset = process_manager.get_preset(preset_name)
-    if not preset:
-        raise HTTPException(status_code=404, detail=L("Preset not found", "Ön ayar bulunamadı"))
-    try:
-        process_info = await process_manager.load_model(model_name, preset.params)
-        await farm.yeni_secim(model_name)
-        return process_info
-    except HTTPException:
-        raise
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=L(f"Failed to load from preset: {str(e)}", f"Ön ayardan yüklenemedi: {str(e)}"))

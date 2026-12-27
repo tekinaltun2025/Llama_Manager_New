@@ -96,6 +96,7 @@ export default function Studio() {
   // job takibi
   const [jobId, setJobId] = useState(null);
   const [job, setJob] = useState(null);
+  const [pollError, setPollError] = useState(null);
   const pollRef = useRef(null);
 
   const loadModels = useCallback(async () => {
@@ -113,6 +114,14 @@ export default function Studio() {
     loadModels();
     studioApi.methods().then((r) => setMethods(r.data)).catch(() => {});
     studioApi.devices().then((r) => setDevices(r.data.lines || [])).catch(() => {});
+    // sayfaya dönünce süren (yoksa en son) işe yeniden bağlan; liste yeniden eskiye
+    studioApi
+      .jobs()
+      .then(({ data }) => {
+        const pick = data.find((j) => j.status === 'running') || data[0];
+        if (pick) setJobId((prev) => prev || pick.id);
+      })
+      .catch((e) => setError(e?.response?.data?.detail || e.message));
   }, [loadModels]);
 
   const current = models.find((m) => m.path === selected);
@@ -134,12 +143,22 @@ export default function Studio() {
         const res = await studioApi.job(jobId, 400);
         if (stopped) return;
         setJob(res.data);
+        setPollError(null);
         if (res.data.status !== 'running') {
           clearInterval(pollRef.current);
           if (res.data.kind === 'quantize' && res.data.status === 'done') loadModels();
         }
-      } catch {
-        /* yoksay */
+      } catch (e) {
+        if (stopped) return;
+        if (e.response?.status === 404) {
+          // sunucu işi unutmuş (yeniden başlamış): "çalışıyor"da takılı kalma
+          clearInterval(pollRef.current);
+          setJobId(null);
+          setJob(null);
+          setPollError(t('st.jobGone'));
+        } else {
+          setPollError(t('st.pollErr', { msg: e.response?.data?.detail || e.message }));
+        }
       }
     };
 
@@ -154,6 +173,7 @@ export default function Studio() {
   const startQuantize = async () => {
     if (!current) return;
     setError(null);
+    setPollError(null);
     setJob(null);
     try {
       const res = await studioApi.quantize(current.path, outputName, method, {
@@ -172,6 +192,7 @@ export default function Studio() {
   const startBench = async () => {
     if (!current) return;
     setError(null);
+    setPollError(null);
     setJob(null);
     try {
       const res = await studioApi.bench(current.path, threads, nPrompt, nGen, ngl, reps);
@@ -183,10 +204,11 @@ export default function Studio() {
 
   const cancel = async () => {
     if (!jobId) return;
+    setError(null);
     try {
       await studioApi.cancelJob(jobId);
-    } catch {
-      /* yoksay */
+    } catch (e) {
+      setError(e?.response?.data?.detail || e.message);
     }
   };
 
@@ -214,12 +236,12 @@ export default function Studio() {
         </button>
       </div>
 
-      {error && (
-        <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+      {[error, pollError].filter(Boolean).map((msg) => (
+        <div key={msg} className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
           <XCircle className="w-4 h-4 mt-0.5 text-destructive shrink-0" />
-          <span>{error}</span>
+          <span>{msg}</span>
         </div>
-      )}
+      ))}
 
       <Card>
         <label className="text-sm font-medium">{t('st.sourceModel')}</label>

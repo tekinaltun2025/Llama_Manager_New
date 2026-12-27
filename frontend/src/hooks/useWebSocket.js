@@ -50,12 +50,4 @@ export const useWebSocket = (url, onMessage) => {
       ws.current?.close();
     };
   }, [connect]);
-
-  const send = (data) => {
-    if (ws.current && ws.current.readyState === WebSocket.OPEN) {
-      ws.current.send(JSON.stringify(data));
-    }
-  };
-
-  return { send };
 };

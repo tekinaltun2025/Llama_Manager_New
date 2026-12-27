@@ -24,13 +24,13 @@ READY_TIMEOUT = 600  # saniye: model yüklemesi için üst sınır
 class CompareRequest(BaseModel):
     model_a: str
     model_b: str
-    # runner: Runner Control (gerekirse otomatik yüklenir); farm/npu: yalnızca hazırsa kullanılır
+    # runner: Runner Control (auto_load açıksa gerekirse yüklenir); farm/npu: yalnızca hazırsa kullanılır
     source_a: Literal["runner", "farm", "npu"] = "runner"
     source_b: Literal["runner", "farm", "npu"] = "runner"
     prompt: str
     n_predict: int = 128
     temperature: float = 0.7
-    auto_load: bool = True
+    auto_load: bool = False
     # Reasoning modellerinde varsayılan olarak düşünme kapalı: arena nihai
     # yanıtı karşılaştırmalı, düşünme izini değil.
     think: bool = False
@@ -64,7 +64,7 @@ async def _ensure_running(model_name: str, req: CompareRequest):
         s = user_settings.load()
         params = LlamaServerParams(**{"n_ctx": s["runner_default_ctx"], "n_gpu_layers": s["runner_default_gpu_layers"], **req.params})
         try:
-            proc = await process_manager.load_model(model_name, params)
+            proc = await farm.runner_baslat(model_name, params)
         except FileNotFoundError:
             raise HTTPException(status_code=404, detail=L(f"{model_name} not found", f"{model_name} bulunamadı"))
 
@@ -174,9 +174,3 @@ async def compare_models(req: CompareRequest) -> Dict[str, Any]:
         "faster": faster,
         "speedup": round(max(tps_a or 0, tps_b or 0) / min(tps_a or 1, tps_b or 1), 2) if (tps_a and tps_b) else None,
     }
-
-
-@router.get("/similarity")
-async def similarity(text_a: str, text_b: str) -> Dict[str, Any]:
-    """İki metin arasındaki benzerliği döndürür (UI'da manuel karşılaştırma için)."""
-    return {"similarity": _similarity(text_a, text_b)}

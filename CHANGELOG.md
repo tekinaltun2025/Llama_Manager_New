@@ -2,6 +2,26 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.30 — 2026-12-27
+
+### Added
+- Farm: per-model "bring back if it drops" switch (off by default; models no longer come back unless it is on).
+- Playground: saved chat history, copy reply, "compare two models" mode (replaces the Arena page).
+- Memory estimate before start; disk space check before downloads; download list survives a restart.
+- Settings: show deleted (hidden) models again.
+
+### Fixed
+- Quantize no longer overwrites existing files; models in use are not deleted when llama-swap state is unknown.
+- Two quick starts can no longer both pass the memory check; context size is part of the estimate.
+- Confirmations before actions that delete partial downloads or stop models.
+- Chat errors are shown; several smaller crashes and status glitches.
+
+### Changed
+- "Runner Control" is now "Advanced start"; CORS is off by default.
+
+### Removed
+- Unused dependencies, Docker/nginx leftovers and dead code.
+
 ## 1.0.29 — 2026-12-27
 
 ### Fixed

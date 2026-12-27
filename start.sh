@@ -46,6 +46,7 @@ if [ "$mode" = "build" ]; then
 fi
 
 if [ "$mode" = "dev" ]; then
+  export CORS_ORIGINS="${CORS_ORIGINS:-[\"http://localhost:5173\",\"http://127.0.0.1:5173\"]}"
   echo "→ Vite dev sunucusu: http://127.0.0.1:5173"
   ( cd "$FRONTEND" && npm run dev -- --host 127.0.0.1 --port 5173 ) &
   DEV_PID=$!
@@ -53,7 +54,7 @@ if [ "$mode" = "dev" ]; then
 else
   # dist yoksa ya da kaynaklardan eskiyse derle
   if [ ! -f "$FRONTEND/dist/index.html" ] || \
-     [ -n "$(find "$FRONTEND/src" -newer "$FRONTEND/dist/index.html" -name '*.jsx' -print -quit)" ]; then
+     [ -n "$(find "$FRONTEND/src" -newer "$FRONTEND/dist/index.html" -type f -print -quit)" ]; then
     build_frontend
   fi
 fi

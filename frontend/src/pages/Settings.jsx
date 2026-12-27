@@ -55,6 +55,9 @@ export default function SettingsPage() {
   const [del, setDel] = useState(null);
   const [typed, setTyped] = useState('');
   const [delMsg, setDelMsg] = useState(null);
+  const [hidden, setHidden] = useState(null);
+  const [hiddenError, setHiddenError] = useState(null);
+  const [gone, setGone] = useState(null); // geri getirildi ama dosyası artık yok
 
   const loadSettings = async () => {
     try {
@@ -72,6 +75,27 @@ export default function SettingsPage() {
     } catch (e) {
       setDelMsg({ ok: false, text: e.response?.data?.detail || t('settings.models.err') });
     }
+  };
+
+  const loadHidden = async () => {
+    try {
+      setHidden((await modelsApi.hidden()).data.hidden);
+      setHiddenError(null);
+    } catch (e) {
+      setHiddenError(e.response?.data?.detail || t('settings.hidden.err'));
+    }
+  };
+
+  const restore = async (name) => {
+    try {
+      const { data } = await modelsApi.restore(name);
+      setGone(data.listed ? null : name);
+    } catch (e) {
+      setHiddenError(e.response?.data?.detail || t('farm.errOp'));
+      return;
+    }
+    loadHidden();
+    loadDisk();
   };
 
   const save = async () => {
@@ -94,6 +118,7 @@ export default function SettingsPage() {
     setDel(null);
     setTyped('');
     loadDisk();
+    loadHidden();
   };
 
   const num = (key) => ({
@@ -120,6 +145,7 @@ export default function SettingsPage() {
     load();
     loadSettings();
     loadDisk();
+    loadHidden();
   }, [lang]);
 
   return (
@@ -225,6 +251,23 @@ export default function SettingsPage() {
                 </button>
               </div>
             ))}
+          </div>
+          <div className="space-y-2 border-t border-border pt-3">
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">{t('settings.hidden.title')}</div>
+            <div className="text-[11px] text-muted-foreground/80">{t('settings.hidden.hint')}</div>
+            {hiddenError && <div className="text-sm text-destructive">{hiddenError}</div>}
+            {gone && <div className="text-sm text-amber-400">{t('settings.hidden.gone', { name: gone })}</div>}
+            {hidden?.length === 0 && <div className="text-sm text-muted-foreground">{t('settings.hidden.none')}</div>}
+            <div className="max-h-48 overflow-auto divide-y divide-border">
+              {hidden?.map((name) => (
+                <div key={name} className="flex items-center justify-between gap-2 py-2 text-sm">
+                  <div className="min-w-0 truncate font-mono" title={name}>{name}</div>
+                  <button onClick={() => restore(name)} className="shrink-0 rounded-md border border-border px-2 py-1 text-xs hover:bg-secondary">
+                    {t('settings.hidden.restore')}
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </Card>
 

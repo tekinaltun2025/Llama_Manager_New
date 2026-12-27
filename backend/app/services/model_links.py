@@ -3,12 +3,14 @@ import asyncio
 import json
 import os
 import re
+import threading
 
 from app.config import settings
 from app.services import user_settings
 from app.services.gguf_metadata import is_listable_model
 
 INTERVAL = 30  # saniye
+_kilit = threading.Lock()  # döngü ve "yeniden göster" aynı anda taramasın
 _PART = re.compile(r"^(.*)-\d{5}-of-(\d{5})\.gguf$")
 
 
@@ -26,7 +28,20 @@ def _hidden() -> set:
 
 
 def hide(name: str):
-    data = sorted(_hidden() | {name})
+    _write(_hidden() | {name})
+
+
+def restore(name: str) -> bool:
+    """Modeli yeniden gösterir (kaynak klasördeyse kısayolu hemen eklenir). Gizli değilse False."""
+    if name not in _hidden():
+        return False
+    _write(_hidden() - {name})
+    sync()
+    return True
+
+
+def _write(names: set):
+    data = sorted(names)
     os.makedirs(os.path.dirname(_hidden_file()), exist_ok=True)
     with open(_hidden_file() + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
@@ -58,6 +73,11 @@ def _sources():
 def sync() -> list:
     """Eksik kısayolları ekler, eklenen model adlarını döndürür. Var olan dosyalara dokunmaz;
     yalnızca hedefi kaybolmuş (taşınmış) bir kısayolun yerine yenisini koyar."""
+    with _kilit:
+        return _sync()
+
+
+def _sync() -> list:
     base = settings.MODELS_DIR
     if not os.path.isdir(base):
         return []

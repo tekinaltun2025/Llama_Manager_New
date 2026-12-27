@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Swords,
   Play,
   Loader2,
   Zap,
@@ -10,8 +9,8 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { modelsApi, chatApi, arenaApi } from '@/lib/api';
-import { useModelStore } from '@/store';
 import { useT } from '@/lib/i18n';
+import { errorText } from '@/lib/errors';
 
 function finishLabel(reason, t) {
   if (!reason) return '—';
@@ -85,13 +84,11 @@ function Side({ title, model, setModel, models, output, stats, accent }) {
   );
 }
 
-export default function Arena() {
+export default function ComparePanel() {
   const { t } = useT();
-  const availableModels = useModelStore((s) => s.availableModels);
-  const setAvailableModels = useModelStore((s) => s.setAvailableModels);
 
   // Seçenekler: id "kaynak:model". Çalışan Runner/çiftlik/NPU modelleri + yerel GGUF dosyaları
-  // (dosyalar Runner'da gerekirse otomatik yüklenir; çiftlik/NPU modelleri yalnızca hazırsa listelenir).
+  // (dosyalar onay alınınca Runner'da yüklenir; çiftlik/NPU modelleri yalnızca hazırsa listelenir).
   const [models, setModels] = useState([]);
   const [modelA, setModelA] = useState('');
   const [modelB, setModelB] = useState('');
@@ -128,22 +125,18 @@ export default function Arena() {
           .filter((m) => !/mmproj/i.test(m.name || ''))
           .sort((a, b) => (b.size_bytes ?? 0) - (a.size_bytes ?? 0));
         const targets = (await chatApi.targets().catch(() => ({ data: [] }))).data || [];
-        const list = merge(targets, usable.map((m) => ({ id: `runner:${m.name}`, label: m.name })));
+        const list = merge(targets, usable.map((m) => ({ id: `runner:${m.name}`, label: m.name, size: m.size_bytes })));
         if (!alive) return;
         setModels(list);
-        setAvailableModels(all);
-        if (list.length >= 2) {
-          setModelA((prev) => prev || list[0].id);
-          setModelB((prev) => prev || list[1].id);
-        } else if (list.length === 1) {
-          setModelA((prev) => prev || list[0].id);
-        }
+        // yalnızca çalışan modeller kendiliğinden seçilir: diskteki büyük model sorulmadan yüklenmez
+        if (targets[0]) setModelA((prev) => prev || targets[0].id);
+        if (targets[1]) setModelB((prev) => prev || targets[1].id);
       } catch (e) {
         if (alive) setError(t('arena.errList', { msg: e.message || e }));
       }
     })();
     return () => { alive = false; };
-  }, [setAvailableModels]);
+  }, []);
 
   useEffect(() => () => clearInterval(timerRef.current), []);
 
@@ -152,7 +145,27 @@ export default function Arena() {
     [modelA, modelB, prompt, running],
   );
 
+  // Çalışmayan Runner modelleri belleğe yüklenecekse önce sorulur (null: vazgeçildi)
+  const confirmLoad = async () => {
+    const running = new Set(((await chatApi.targets()).data || []).map((x) => x.id));
+    const missing = [modelA, modelB].filter((id) => id.startsWith('runner:') && !running.has(id));
+    if (!missing.length) return false;
+    const list = missing.map((id) => {
+      const size = models.find((m) => m.id === id)?.size;
+      return `- ${modelOf(id)}${size ? ` (${(size / 1e9).toFixed(1)} GB)` : ''}`;
+    });
+    return window.confirm(t('arena.confirmLoad', { list: list.join('\n') })) ? true : null;
+  };
+
   const run = async () => {
+    let autoLoad;
+    try {
+      autoLoad = await confirmLoad();
+    } catch (e) {
+      setError(e?.response?.data?.detail || e.message || t('arena.errCompare'));
+      return;
+    }
+    if (autoLoad === null) return;
     setRunning(true);
     setError(null);
     setResult(null);
@@ -168,12 +181,19 @@ export default function Arena() {
         prompt,
         n_predict: Number(nPredict),
         temperature: Number(temperature),
-        auto_load: true,
+        auto_load: autoLoad,
         params: { n_ctx: Number(nCtx), n_gpu_layers: 99, n_threads: 16 },
       });
       setResult(res.data);
     } catch (e) {
-      setError(e?.response?.data?.detail || e.message || t('arena.errCompare'));
+      let msg = errorText(e?.response?.data?.detail || e.message || t('arena.errCompare'));
+      // ileti model adı taşımıyorsa (ör. bellek reddi) hazır olmayan taraf adlandırılır; sıra sunucununkiyle aynı
+      const running = await chatApi.targets().then((r) => new Set(r.data.map((x) => x.id)), () => null);
+      const failed = running && [modelA, modelB]
+        .sort((x, y) => (srcOf(x) === 'runner') - (srcOf(y) === 'runner'))
+        .find((id) => !running.has(id));
+      if (failed && !msg.includes(modelOf(failed))) msg = `${modelOf(failed)}: ${msg}`;
+      setError(msg);
     } finally {
       clearInterval(timerRef.current);
       setRunning(false);
@@ -186,7 +206,7 @@ export default function Arena() {
       if (targets.length) {
         setModels((prev) => merge(targets, prev));
         setModelA(targets[0].id);
-        setModelB((targets[1] || targets[0]).id);
+        if (targets[1]) setModelB(targets[1].id);
       }
     } catch { /* yoksay */ }
   };
@@ -196,11 +216,7 @@ export default function Arena() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Swords className="h-5 w-5" />
-          <h1 className="text-2xl font-bold">{t('arena.title')}</h1>
-        </div>
+      <div className="flex justify-end">
         <button onClick={loadActive} className="text-xs px-3 py-1.5 border rounded hover:bg-accent">
           {t('arena.getRunning')}
         </button>

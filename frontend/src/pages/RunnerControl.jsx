@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { formatBytes } from '../lib/utils';
+import { formatBytes, gibToGb } from '../lib/utils';
 import {
   Play,
   Square,
@@ -7,16 +7,11 @@ import {
   Save,
   Trash2,
   Code,
-  Terminal,
   Loader2,
-  Plus,
-  Menu,
-  ChevronRight,
-  ChevronLeft,
   X,
 } from 'lucide-react';
 import { useModelStore } from '@/store';
-import { useT, getLang } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import {
   runnerApi,
   modelsApi,
@@ -49,20 +44,6 @@ function SliderRow({ label, value, onChange, min, max, step, unit = '' }) {
         className="w-full h-2 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary"
       />
     </div>
-  )
-
-  return null;
-}
-
-function NumberInput({ value, onChange, placeholder }) {
-  return (
-    <input
-      type="number"
-      value={value === null ? '' : value}
-      onChange={(e) => onChange(e.target.value === '' ? null : parseFloat(e.target.value))}
-      placeholder={placeholder}
-      className="w-full px-3 py-2 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary"
-    />
   );
 }
 
@@ -104,7 +85,6 @@ export default function RunnerControl() {
     mirostat_eta: 0.1,
     seed: -1,
     stop: [],
-    n_draft: 0,
     lora_adapter: '',
     mmproj: '',
     jinja: true,
@@ -122,6 +102,40 @@ export default function RunnerControl() {
       .catch(() => {});
   }, []);
 
+  // Başlatmadan önce bellek tahmini: model ya da bağlam değişince
+  const [estimate, setEstimate] = useState(null); // {need_gb, free_gb, margin_gb, fits} | {error}
+  useEffect(() => {
+    setEstimate(null);
+    if (!selectedModel) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      runnerApi
+        .estimate({
+          model_path: selectedModel.path,
+          n_ctx: params.n_ctx,
+          mmproj_path: params.mmproj || undefined,
+          n_parallel: params.n_parallel,
+          type_k: params.type_k || undefined,
+          type_v: params.type_v || undefined,
+        })
+        .then((r) => !stale && setEstimate(r.data))
+        .catch(() => !stale && setEstimate({ error: true }));
+    }, 400);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [selectedModel?.path, params.n_ctx, params.mmproj, params.n_parallel, params.type_k, params.type_v]);
+
+  const estimateLine = estimate && (
+    <p className={`mb-3 text-sm ${estimate.fits === false ? 'text-destructive' : 'text-muted-foreground'}`}>
+      {estimate.error
+        ? t('rc.estimateErr')
+        : t('rc.estimate', { need: gibToGb(estimate.need_gb), free: gibToGb(estimate.free_gb), margin: gibToGb(estimate.margin_gb) })}
+      {estimate.fits === false && ` ${t('rc.noFit')}`}
+    </p>
+  );
+
   const loadAvailableModels = async () => {
     setLoadingModels(true);
     try {
@@ -136,8 +150,7 @@ export default function RunnerControl() {
 
   const loadPresets = async () => {
     try {
-      const res = await runnerApi.listPresets ? await runnerApi.listPresets() : await fetch('/api/runner/presets', { headers: { 'X-Lang': getLang() } }).then(r => r.json());
-      setPresets(res.data || res);
+      setPresets((await runnerApi.listPresets()).data);
     } catch (e) {
       console.error('Failed to load presets:', e);
     }
@@ -229,7 +242,7 @@ export default function RunnerControl() {
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold">Runner Control</h2>
+          <h2 className="text-3xl font-bold">{t('rc.title')}</h2>
           <p className="text-muted-foreground">
             {t('rc.intro')}
           </p>
@@ -325,7 +338,7 @@ export default function RunnerControl() {
                         : ''}
                     </div>
                     {isModelLoaded(m.name) && (
-                      <span className="text-xs text-success mt-1 flex items-center gap-1">
+                      <span className="text-xs text-emerald-400 mt-1 flex items-center gap-1">
                         <Play className="h-3 w-3" /> {t('rc.loadedTag')}
                       </span>
                     )}
@@ -574,6 +587,7 @@ export default function RunnerControl() {
                 </span>
               )}
             </div>
+            {estimateLine}
             {!selectedModel ? (
               <p className="text-muted-foreground text-center py-6">{t('rc.pickAbove')}</p>
             ) : (
@@ -614,6 +628,7 @@ export default function RunnerControl() {
             <div className="bg-muted p-4 rounded font-mono text-xs overflow-x-auto mb-4 border">
               {previewCommand.command_string}
             </div>
+            {estimateLine}
             <div className="flex justify-end">
               <button
                 onClick={() => setShowPreview(false)}

@@ -1,36 +1,22 @@
-import re
 """GGUF binary header metadata inspector."""
 import mmap
 import os
+import re
 import struct
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from gguf import LlamaFileType
-from pydantic import BaseModel
 
 from app.config import settings
-
-
-class GGUFMetadata(BaseModel):
-    architecture: str
-    block_count: int
-    context_length: int
-    embedding_length: int
-    vocab_size: int
-    file_type: str
-    tensor_count: int
-    kv_count: int
-    chat_template: Optional[str] = None
-    mmproj_path: Optional[str] = None
-    lora_adapters: List[str] = []
 
 
 _SCALARS = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
 
 
 def _read_kv(mm: mmap.mmap, off: int, vtype: int, keep: bool) -> Tuple[Any, int]:
-    """Tek değeri oku. Diziler için yalnızca eleman sayısı döner (değerler atlanır)."""
+    """Tek değeri oku. Kısa sayı dizileri (katman başına değerler) liste, diğerleri eleman sayısı döner."""
     if vtype in _SCALARS:
         fmt = _SCALARS[vtype]
         n = struct.calcsize(fmt)
@@ -44,7 +30,9 @@ def _read_kv(mm: mmap.mmap, off: int, vtype: int, keep: bool) -> Tuple[Any, int]
         etype, count = struct.unpack_from("<IQ", mm, off)
         off += 12
         if etype in _SCALARS:
-            return count, off + count * struct.calcsize(_SCALARS[etype])
+            fmt = f"<{count}{_SCALARS[etype][1]}"
+            end = off + struct.calcsize(fmt)
+            return (list(struct.unpack_from(fmt, mm, off)) if count <= 1024 else count), end
         for _ in range(count):
             _, off = _read_kv(mm, off, etype, False)
         return count, off
@@ -60,8 +48,15 @@ def _quant_from_name(file_path: str) -> str:
     return found[-1].upper() if found else "unknown"
 
 
-def read_gguf_metadata(file_path: str) -> Dict[str, Any]:
-    """GGUF başlığını oku (mmap; tensör verisi okunmaz). Eksik alan hata vermez.
+def _header(file_path: str) -> Tuple[Dict[str, Any], int, int]:
+    """(alanlar, tensör sayısı, alan sayısı). Dosya değişmedikçe bir kez okunur."""
+    st = os.stat(file_path)
+    return _read_header(file_path, st.st_size, st.st_mtime_ns)
+
+
+@lru_cache(maxsize=512)
+def _read_header(file_path: str, _size: int, _mtime: int) -> Tuple[Dict[str, Any], int, int]:
+    """GGUF başlığını oku (mmap; tensör verisi okunmaz).
 
     gguf.GGUFReader kullanılmıyor: kurulu gguf 0.10.0, numpy 2.x ile çalışmıyor.
     """
@@ -77,7 +72,12 @@ def read_gguf_metadata(file_path: str) -> Dict[str, Any]:
             off += 8 + klen
             (vtype,) = struct.unpack_from("<I", mm, off)
             kv[key], off = _read_kv(mm, off + 4, vtype, True)
+    return kv, tensor_count, kv_count
 
+
+def read_gguf_metadata(file_path: str) -> Dict[str, Any]:
+    """Model kartının başlık bilgileri. Eksik alan hata vermez."""
+    kv, tensor_count, kv_count = _header(file_path)
     arch = kv.get("general.architecture") or "unknown"
     ft = kv.get("general.file_type")
     try:
@@ -96,6 +96,50 @@ def read_gguf_metadata(file_path: str) -> Dict[str, Any]:
         "chat_template": kv.get("tokenizer.chat_template"),
         "rope_type": kv.get(f"{arch}.rope.scaling.type"),
     }
+
+
+_KV_BYTES = {"f32": 4, "f16": 2, "bf16": 2, "f8_e4m3": 1, "q8_0": 34 / 32, "q5_1": 24 / 32, "q5_0": 22 / 32,
+             "q4_1": 20 / 32, "q4_0": 18 / 32, "iq4_nl": 18 / 32}
+# Kayan pencereli mimariler: her N katmandan biri tam bağlam tutar (başlıkta yazmıyorsa llama.cpp'nin sabiti)
+_SWA_PERIOD = {"gemma2": 2, "gemma3": 6, "gemma3n": 5, "cohere2": 4, "gpt-oss": 2}
+
+
+def kv_cache_bytes(file_path: str, n_ctx: int, type_k: str = "", type_v: str = "", n_parallel: int = 1) -> int:
+    """Bağlam (KV önbelleği) için tahmini bayt. Başlık okunamazsa ya da bağlam bilinmiyorsa 0.
+    `-c` tüm yuvaların toplamıdır; yuva sayısı yalnızca kayan pencereyi büyütür (0: llama-server seçer, 4)."""
+    if not n_ctx:
+        return 0
+    try:
+        kv = _header(file_path)[0]
+        arch = kv["general.architecture"]
+        layers = kv[f"{arch}.block_count"] - (kv.get(f"{arch}.attention.shared_kv_layers") or 0)
+
+        def attn(name, default=None):
+            return kv.get(f"{arch}.attention.{name}") or default
+
+        def per_layer(v, i):
+            return v[i] if isinstance(v, list) else v
+
+        heads = attn("head_count")
+        heads_kv = attn("head_count_kv", heads)
+        recurrent, interval = attn("recurrent_layers"), kv.get(f"{arch}.full_attention_interval")
+        window, pattern = attn("sliding_window"), attn("sliding_window_pattern", _SWA_PERIOD.get(arch))
+        size_k = _KV_BYTES.get((type_k or "f16").lower(), 2)
+        size_v = _KV_BYTES.get((type_v or "f16").lower(), 2)
+        total = 0.0
+        for i in range(layers):
+            if recurrent[i] if isinstance(recurrent, list) else interval and (i + 1) % interval:
+                continue  # bağlamla büyümeyen katman
+            swa = bool(window and pattern and (pattern[i] if isinstance(pattern, list) else (i + 1) % pattern))
+            cells = min(n_ctx, (window + 512) * (n_parallel or 4)) if swa else n_ctx
+            head = kv[f"{arch}.embedding_length"] // per_layer(heads, i) if per_layer(heads, i) else 0
+            k, v = attn("key_length", head), attn("value_length", head)
+            if swa:
+                k, v = attn("key_length_swa", k), attn("value_length_swa", v)
+            total += cells * per_layer(heads_kv, i) * (k * size_k + v * size_v)
+        return int(total)
+    except Exception:  # bozuk ya da tanınmayan başlık: çağıran dosya boyutuna göre hesaplar
+        return 0
 
 
 _TAIL = re.compile(r"(^|[-_.])([IT]?Q\d(_[A-Za-z0-9]+)*|MXFP4|BF16|F16|F32|FP16|UD|i\d|imatrix|GGUF)$", re.I)

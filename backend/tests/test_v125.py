@@ -52,6 +52,7 @@ def d(monkeypatch):
     monkeypatch.setattr(process_manager, "active_processes", {})
     monkeypatch.setattr(process_manager, "dropped", {})
     farm._loading.clear()
+    farm.user_settings.update({"auto_restart": ["qwen4", "Default", "flash-next"]}, None)
     yield s
     farm._loading.clear()
     farm._hatalar.clear()
@@ -86,10 +87,10 @@ def test_yalniz_elle_acilan_geri_kalkar(d):
     assert d.basla == [("Default", "only:Default")]
 
 
-def test_uc_denemeden_sonra_birakir_kilit_kalir(d):
+def test_uc_denemeden_sonra_birakir_kilit_kalkar(d):
     manual.add("Default")
     kos(*[tur(t) for t in range(0, 2000, 5)])
-    assert [i for i, _ in d.basla] == ["Default"] * 3 and d.etkin == "only:Default"
+    assert [i for i, _ in d.basla] == ["Default"] * 3 and d.etkin is None and manual.load() == []
 
 
 def test_bellek_yoksa_deneme_sayilmaz(d):
@@ -230,7 +231,7 @@ def test_runnerda_acik_kartin_durdurulmasi_kaydi_siler(d, monkeypatch):
 
 def test_baslangic_duzeni_elle_acilanin_yerini_almaz(d, monkeypatch):
     manual.add("Default")
-    monkeypatch.setattr(farm.user_settings, "load", lambda p: {"startup_preset": "gunluk"})
+    monkeypatch.setattr(farm.user_settings, "load", lambda p: {"startup_preset": "gunluk", "auto_restart": ["Default"]})
     assert asyncio.run(farm.apply_startup_preset()) == "skipped"
     assert manual.load() == ["Default"] and d.basla == []
 
