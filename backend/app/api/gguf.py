@@ -106,7 +106,10 @@ def _local_models(models_dir: str) -> List[LocalModelWithMeta]:
         file_path = os.path.join(models_dir, filename)
         if not is_listable_model(filename) or not os.path.exists(file_path):
             continue
-        stat = os.stat(file_path)
+        try:
+            stat = os.stat(file_path)
+        except OSError:  # arada silinmiş / disk çıkarılmış
+            continue
 
         meta = None
         try:

@@ -30,6 +30,15 @@ export const modelsApi = {
   restore: (name) => api.post('/models/hidden/restore', { name }),
 };
 
+// Modellerin tarandığı klasörler
+export const modelFoldersApi = {
+  list: () => api.get('/models/folders'),
+  add: (path) => api.post('/models/folders', { path }),
+  remove: (path) => api.delete('/models/folders', { params: { path } }),
+  rescan: () => api.post('/models/folders/rescan'),
+  browse: (path) => api.get('/models/folders/browse', { params: { path } }),
+};
+
 // Düzenlenebilir ayarlar
 export const settingsApi = {
   get: () => api.get('/settings'),

@@ -4,6 +4,7 @@ import { farmApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import ConnectButton from '@/components/ConnectButton';
 import MemoryBar from '@/components/MemoryBar';
+import ModelFolders from '@/components/ModelFolders';
 import { gibToGb } from '@/lib/utils';
 import { errorText } from '@/lib/errors';
 
@@ -217,6 +218,8 @@ export default function Farm() {
       )}
 
       <MemoryBar memory={data?.bellek} />
+
+      <ModelFolders onChange={refresh} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {data?.duzenler?.map((p) => (

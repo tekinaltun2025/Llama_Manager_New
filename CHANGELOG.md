@@ -2,6 +2,13 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.38 — 2026-12-28
+### Added
+- Model folders on the Farm page: browse to a folder (also on an external disk) and its models, including those in subfolders, are added to the model lists.
+
+### Changed
+- Models that are deleted or whose disk is unplugged now leave the lists by themselves, and come back when the files are back.
+
 ## 1.0.37 — 2026-12-28
 ### Added
 - GGUF Hub loads more results as you scroll down, up to 100 models.

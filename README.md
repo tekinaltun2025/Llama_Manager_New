@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.37** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.38** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Advanced start |
 |---|---|
@@ -115,7 +115,7 @@ Copy `backend/.env.example` to `backend/.env` and edit:
 |---|---|---|
 | `MODELS_DIR` | `<repo>/models` | Where `.gguf` files live |
 | `EXTRA_API_ADDRESSES` | empty | Extra rows for the API list in Settings: `model\|name\|url`, separated by `;` |
-| `MODEL_SOURCE_DIRS` | `~/.lmstudio/models` | Folders (`:`-separated) scanned every 30 s; new models are linked into `MODELS_DIR`. Empty turns it off |
+| `MODEL_SOURCE_DIRS` | `~/.lmstudio/models` | Folders (`:`-separated) scanned every 30 s; new models are linked into `MODELS_DIR`. Empty turns it off. More folders (also on external disks) can be added on the Farm page under **Model folders**; subfolders are scanned, and models that are deleted or unplugged leave the lists by themselves |
 | `LLAMA_SERVER_PATH` | auto-detected | `llama-server` binary |
 | `LLAMA_QUANTIZE_PATH` | auto-detected | `llama-quantize` binary |
 | `LLAMA_BENCH_PATH` | auto-detected | `llama-bench` binary |

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Body, HTTPException
 import asyncio
 import glob
 import os
@@ -28,7 +28,10 @@ async def list_local_models():
     for filename in os.listdir(settings.MODELS_DIR):
         file_path = os.path.join(settings.MODELS_DIR, filename)
         if is_listable_model(filename) and os.path.exists(file_path):
-            stat = os.stat(file_path)
+            try:
+                stat = os.stat(file_path)
+            except OSError:  # arada silinmiş / disk çıkarılmış
+                continue
             models.append(
                 ModelFile(
                     name=filename,
@@ -68,6 +71,37 @@ async def restore_model(name: str = Body(..., embed=True)):
     if not await asyncio.to_thread(model_links.restore, name):
         raise HTTPException(status_code=404, detail=L("This model is not hidden.", "Bu model gizli değil."))
     return {"restored": name, "listed": os.path.exists(os.path.join(settings.MODELS_DIR, os.path.basename(name)))}
+
+
+@router.get("/folders")
+async def model_folders():
+    """Taranan model klasörleri."""
+    return await asyncio.to_thread(model_links.listing)
+
+
+@router.post("/folders")
+async def add_model_folder(background: BackgroundTasks, path: str = Body(..., embed=True)):
+    await asyncio.to_thread(model_links.add_folder, path)
+    background.add_task(model_links.sync)  # yanıt taramayı beklemez
+    return await asyncio.to_thread(model_links.listing)
+
+
+@router.delete("/folders")
+async def remove_model_folder(path: str):
+    await asyncio.to_thread(model_links.remove_folder, path)
+    return await asyncio.to_thread(model_links.listing)
+
+
+@router.post("/folders/rescan")
+async def rescan_model_folders(background: BackgroundTasks):
+    await asyncio.to_thread(model_links.rescan)
+    background.add_task(model_links.sync)
+    return await asyncio.to_thread(model_links.listing)
+
+
+@router.get("/folders/browse")
+async def browse_folders(path: str = None):
+    return await asyncio.to_thread(model_links.browse, path)
 
 
 def _parts(path: str) -> list:
