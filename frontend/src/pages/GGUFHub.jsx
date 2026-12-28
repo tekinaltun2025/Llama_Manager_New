@@ -18,12 +18,12 @@ const hfPath = (name) => name.split('/').map(encodeURIComponent).join('/');
 // Yayıncı logosu; adres yoksa ya da açılmazsa baş harf
 function Avatar({ url, owner }) {
   const [failed, setFailed] = useState(false);
-  const box = 'w-9 h-9 shrink-0 rounded-md';
+  const box = 'w-[54px] h-[54px] shrink-0 rounded-md';
   return url && !failed ? (
-    <img src={url} alt="" width={36} height={36} loading="lazy" referrerPolicy="no-referrer"
+    <img src={url} alt="" width={54} height={54} loading="lazy" referrerPolicy="no-referrer"
       onError={() => setFailed(true)} className={`${box} object-cover`} />
   ) : (
-    <span aria-hidden="true" className={`${box} flex items-center justify-center bg-secondary border text-sm font-bold text-muted-foreground`}>
+    <span aria-hidden="true" className={`${box} flex items-center justify-center bg-secondary border text-xl font-bold text-muted-foreground`}>
       {owner[0]?.toUpperCase()}
     </span>
   );
