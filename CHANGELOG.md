@@ -2,6 +2,10 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.32 — 2026-12-28
+### Changed
+- Daylight is now the default design. A design already picked in this browser is kept.
+
 ## 1.0.31 — 2026-12-28
 ### Added
 - Three new designs, selectable in Settings > Design: Daylight (light, top navigation), Control room (graphite and amber, icon rail) and Glass (blue glass panels). Classic stays the default; the choice is remembered per browser.

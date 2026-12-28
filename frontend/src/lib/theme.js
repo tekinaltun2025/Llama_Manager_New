@@ -3,11 +3,12 @@ import { create } from 'zustand';
 
 const STORAGE_KEY = 'lm_theme'; // index.html ilk boyamadan önce aynı anahtarı okur
 export const THEMES = ['classic', 'daylight', 'control', 'glass'];
+const DEFAULT_THEME = 'daylight'; // index.html'deki varsayılanla aynı
 
 const current = document.documentElement.dataset.theme;
 
 export const useTheme = create((set) => ({
-  theme: THEMES.includes(current) ? current : THEMES[0],
+  theme: THEMES.includes(current) ? current : DEFAULT_THEME,
   setTheme: (theme) => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -19,5 +20,5 @@ export const useTheme = create((set) => ({
   },
 }));
 
-// Bilinmeyen kayıt: CSS de Klasik'e düşsün
+// Bilinmeyen kayıt: CSS de varsayılana düşsün
 document.documentElement.dataset.theme = useTheme.getState().theme;
