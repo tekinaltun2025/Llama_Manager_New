@@ -67,6 +67,9 @@ const QUANT = /(?:^|[-._])((?:UD-)?(?:[IT]?Q\d(?:_\d+)?(?:_(?:K|XXS|XS|S|M|L|XL|
 const quantOf = (name) =>
   name.replace(/\.gguf$/i, '').split('/').reverse().map((s) => s.match(QUANT)?.[1]).find(Boolean)?.toUpperCase();
 
+const PAGE = 20;
+const CAP = 100; // sunucudaki SEARCH_CAP ile aynı
+
 const isActive = (d) => d.status === 'queued' || d.status === 'downloading';
 
 function DownloadRow({ download: d, onPause, onResume, onCancel, onDismiss }) {
@@ -114,6 +117,10 @@ export default function GGUFHub() {
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(null);
+  const [capped, setCapped] = useState(false); // liste bitmedi, sınır bitirdi
   const [sort, setSort] = useState('downloads');
   const [fits, setFits] = useState(false);
   const [downloads, setDownloads] = useState([]);
@@ -123,6 +130,9 @@ export default function GGUFHub() {
   const [downloading, setDownloading] = useState(false);
 
   const searchNo = useRef(0); // geç gelen eski yanıtlar yok sayılır
+  const lastSearch = useRef({}); // devam sayfaları kutudaki yazıyla değil, aranan sorguyla istenir
+  const nextOffset = useRef(0); // sunucunun verdiği, sonraki sayfanın başlayacağı sıra
+  const sentinel = useRef(null);
 
   useEffect(() => {
     loadDownloads();
@@ -165,13 +175,26 @@ export default function GGUFHub() {
     }
   };
 
+  const applyCursor = ({ has_more, next_offset }) => {
+    nextOffset.current = next_offset;
+    setHasMore(has_more);
+    setCapped(!has_more && next_offset >= CAP);
+  };
+
   const handleSearch = async () => {
     const no = ++searchNo.current;
     setLoading(true);
     setSearchError(null);
+    setHasMore(false);
+    setLoadingMore(false);
+    setMoreError(null);
+    setCapped(false);
+    lastSearch.current = { query: searchQuery.trim(), sort, fits };
     try {
-      const res = await ggufApi.hfSearch(searchQuery.trim(), null, 20, sort, fits);
-      if (no === searchNo.current) setSearchResults(res.data.models);
+      const res = await ggufApi.hfSearch(searchQuery.trim(), null, PAGE, sort, fits, 0);
+      if (no !== searchNo.current) return;
+      setSearchResults(res.data.models);
+      applyCursor(res.data);
     } catch (e) {
       if (no !== searchNo.current) return;
       console.error('HF search failed:', e);
@@ -181,6 +204,43 @@ export default function GGUFHub() {
       if (no === searchNo.current) setLoading(false);
     }
   };
+
+  const loadMore = async () => {
+    const no = searchNo.current;
+    const { query, sort, fits } = lastSearch.current;
+    setLoadingMore(true);
+    setMoreError(null);
+    try {
+      const res = await ggufApi.hfSearch(query, null, PAGE, sort, fits, nextOffset.current);
+      if (no !== searchNo.current) return;
+      const { models } = res.data;
+      // liste istekler arasında kayabilir: aynı model iki kez eklenmez
+      setSearchResults((old) => {
+        const seen = new Set(old.map((m) => m.model_id));
+        return [...old, ...models.filter((m) => !seen.has(m.model_id))];
+      });
+      applyCursor(res.data);
+    } catch (e) {
+      if (no !== searchNo.current) return;
+      console.error('HF search failed:', e);
+      setMoreError(e.response?.data?.detail || t('gh.errMore'));
+    }
+    setLoadingMore(false);
+  };
+
+  // Liste sonu görünürken sonraki sayfa istenir. Her eklemeden sonra yeniden gözlenir: uzun ekranda
+  // liste sonu hâlâ görünürse devamı da gelsin. Hata varken yalnızca "Yeniden dene" ister.
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasMore || loading || loadingMore || moreError) return undefined;
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      loadMore();
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [searchResults.length, hasMore, loading, loadingMore, moreError]);
 
   // İndir / duraklat / devam / iptal: ortak hata gösterimi ve tazeleme
   const act = async (request) => {
@@ -279,9 +339,10 @@ export default function GGUFHub() {
         <p className="text-muted-foreground">{t('gh.searching')}</p>
       ) : searchError ? (
         <p className="text-danger">{searchError}</p>
-      ) : searchResults.length === 0 ? (
+      ) : searchResults.length === 0 && !hasMore ? (
         <p className="text-muted-foreground">{t('gh.noResults')}</p>
       ) : (
+        <>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
           {searchResults.map((m) => (
             <div
@@ -324,7 +385,27 @@ export default function GGUFHub() {
             </div>
           ))}
         </div>
+        {/* Yeri baştan ayrılır: liste sonuna gelindiğinde "yükleniyor" satırı görünür alanda olur */}
+        {(hasMore || loadingMore || moreError) && (
+          <div ref={sentinel} className="min-h-[2rem] flex flex-wrap items-center justify-center gap-2 text-xs">
+            {loadingMore && (
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="h-3 w-3 animate-spin" /> {t('gh.loadingMore')}
+              </span>
+            )}
+            {moreError && (
+              <>
+                <span className="text-danger">{moreError}</span>
+                <button onClick={loadMore} className="px-3 py-1 border rounded-md text-primary hover:bg-primary/10">
+                  {t('gh.retry')}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        </>
       )}
+      {capped && <p className="text-center text-xs text-muted-foreground">{t('gh.capHint')}</p>}
 
       {(rows.length > 0 || downloadError) && (
         <div className="sticky bottom-0 mt-auto z-10 max-h-44 overflow-y-auto border rounded-lg bg-card shadow-lg p-3 space-y-2">

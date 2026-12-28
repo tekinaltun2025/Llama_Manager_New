@@ -24,10 +24,13 @@ class HFSearchRequest(BaseModel):
     limit: int = 20
     sort: Literal["downloads", "likes", "createdAt"] = "downloads"
     fits: bool = False  # yalnızca bu makinenin belleğine sığanlar
+    offset: int = 0  # Hugging Face listesinde sayfanın başladığı ham sıra
 
 
 class HFSearchResponse(BaseModel):
     models: List[Dict[str, Any]]
+    has_more: bool = False
+    next_offset: int = 0
 
 
 class RepoFilesResponse(BaseModel):
@@ -145,19 +148,20 @@ def _local_models(models_dir: str) -> List[LocalModelWithMeta]:
 async def search_hf_models(req: HFSearchRequest):
     """Search Hugging Face Hub for GGUF models."""
     try:
-        models = await asyncio.to_thread(
+        models, next_offset, has_more = await asyncio.to_thread(
             hf_downloader.search_gguf_models,
             query=req.query,
             authors=req.authors,
             limit=req.limit,
             sort=req.sort,
             fits=req.fits,
+            offset=req.offset,
         )
     except Exception as e:
         raise HTTPException(
             status_code=502, detail=L(f"Hugging Face search failed: {e}", f"Hugging Face araması başarısız: {e}")
         )
-    return HFSearchResponse(models=models)
+    return HFSearchResponse(models=models, has_more=has_more, next_offset=next_offset)
 
 
 @router.get("/hf/repo/{model_id:path}", response_model=RepoFilesResponse)

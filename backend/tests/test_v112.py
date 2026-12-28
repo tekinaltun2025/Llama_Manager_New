@@ -38,13 +38,13 @@ def test_sort_and_fits(monkeypatch):
     h = hd.HFDownloader()
     h._avatar = lambda name: None  # ağa çıkılmaz
     h.api = NS(list_models=list_models, model_info=lambda i, **k: NS(siblings=repolar[i]))
-    d = h.search_gguf_models(sort="likes", fits=True)
+    d = h.search_gguf_models(sort="likes", fits=True)[0]
     assert [(m["model_id"], m["min_gb"], m["max_gb"]) for m in d] == [("small", 5.0, 9.0)] and cagri["sort"] == "likes"
-    d = h.search_gguf_models()
+    d = h.search_gguf_models()[0]
     assert [m["min_gb"] for m in d] == [5.0, 200.0, None] and cagri["sort"] == "downloads"
     repolar["small"] = [NS(rfilename="M.GGUF", size=7e9)]
     surum[0] = 2  # repo güncellendi: önbellek kullanılmaz
-    assert h.search_gguf_models()[0]["min_gb"] == 7.0
+    assert h.search_gguf_models()[0][0]["min_gb"] == 7.0
     repolar.pop("small"), repolar.pop("huge")
     with pytest.raises(RuntimeError):
         h.search_gguf_models(fits=True)

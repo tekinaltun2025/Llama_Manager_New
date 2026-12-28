@@ -26,6 +26,7 @@ FIT_RAM_SHARE = 0.75  # gerisi sistem, uygulamalar ve bağlam için
 SPLIT = re.compile(r"^(.+)-(\d{5})-of-(\d{5})(\.gguf)$", re.I)
 ACTIVE = ("queued", "downloading")
 RETRIES = 5
+SEARCH_CAP = 100  # bir aramada en çok gösterilen model
 HF_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}")  # org ya da kullanıcı adı
 AVATAR_BUDGET = 4  # aramanın logolar için en çok beklediği süre (sn)
 
@@ -157,27 +158,34 @@ class HFDownloader:
         limit: int = 20,
         sort: str = "downloads",
         fits: bool = False,
-    ) -> List[Dict[str, Any]]:
-        """Search Hugging Face Hub for models containing GGUF files."""
+        offset: int = 0,
+    ) -> tuple[List[Dict[str, Any]], int, bool]:
+        """Search Hugging Face Hub for models containing GGUF files.
+
+        offset: Hugging Face listesinde sayfanın başladığı ham sıra.
+        Dönen: (sayfa, sonraki offset, devamı var mı)."""
+        if not 0 <= offset < SEARCH_CAP:
+            return [], offset, False
+        asked = SEARCH_CAP if fits else min(offset + limit, SEARCH_CAP)
         ram = psutil.virtual_memory().total * FIT_RAM_SHARE
-        models = self.api.list_models(
+        models = list(self.api.list_models(
             search=query or None,
             author=authors[0] if authors else None,
             filter="gguf",
-            limit=100 if fits else limit,
+            limit=asked,
             sort=sort,
             direction=-1,
             expand=["author", "createdAt", "downloads", "lastModified", "likes", "siblings", "tags"],
-        )
+        ))
 
-        results, modified = [], {}
-        for m in models:
+        results, modified, index = [], {}, {}
+        for n, m in enumerate(models[offset:], offset):
             gguf_files = [
                 s for s in (m.siblings or []) if s.rfilename.lower().endswith(".gguf")
             ]
             if not gguf_files:
                 continue
-            modified[m.id] = m.last_modified
+            modified[m.id], index[m.id] = m.last_modified, n
             results.append({
                 "created_at": m.created_at,
                 "model_id": m.id,
@@ -193,21 +201,26 @@ class HFDownloader:
             })
 
         # Boyutlar listede yok; repo başına ayrı istekle alınır, yeterli sonuç çıkınca durulur
-        found = []
+        found, examined = [], []
+        next_offset = max(offset, len(models))  # sayfa dolmazsa bütün ham girdiler işlenmiştir
         with ThreadPoolExecutor(10) as pool:
             for i in range(0, len(results), 20):
                 part = results[i:i + 20]
                 for r, size in zip(part, pool.map(lambda r: self._size_range(r["model_id"], modified[r["model_id"]]), part)):
                     r["min_gb"], r["max_gb"] = [round(s / 1e9, 1) for s in size] if size else (None, None)
+                    examined.append(r)
                     if not fits or (size and size[0] <= ram):
                         found.append(r)
+                        if len(found) >= limit:  # parçanın kalanı sonraki sayfaya
+                            next_offset = index[r["model_id"]] + 1
+                            break
                 if len(found) >= limit:
                     break
-        if fits and results and all(r.get("min_gb") is None for r in results):
+        if fits and examined and all(r["min_gb"] is None for r in examined):
             raise RuntimeError("file sizes could not be read, try again later")
-        found = found[:limit]
         self._add_avatars(found)
-        return found
+        more = next_offset < SEARCH_CAP and (next_offset < len(models) or len(models) >= asked)
+        return found, next_offset, more
 
     def _add_avatars(self, results: List[Dict[str, Any]]) -> None:
         """Her sonuca asıl modelin yayıncısının, o yoksa depo sahibinin logosunu ekler."""

@@ -2,6 +2,10 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.37 — 2026-12-28
+### Added
+- GGUF Hub loads more results as you scroll down, up to 100 models.
+
 ## 1.0.36 — 2026-12-28
 ### Added
 - GGUF Hub tag chips show an icon for the kind of tag (format, engine, task, variant ...).

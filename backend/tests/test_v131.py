@@ -34,7 +34,7 @@ def hub(monkeypatch):
 
 
 def _url(h):
-    return h.search_gguf_models()[0]["avatar_url"]
+    return h.search_gguf_models()[0][0]["avatar_url"]
 
 
 def test_base_owner_wins(hub):
@@ -87,7 +87,7 @@ def test_one_lookup_per_unique_name(hub):
     h.api.list_models = lambda **k: [one] * 20
     asked = []
     h._avatar = asked.append
-    assert len(h.search_gguf_models()) == 20 and sorted(asked) == ["Base", "own"]
+    assert len(h.search_gguf_models()[0]) == 20 and sorted(asked) == ["Base", "own"]
 
 
 def test_slow_lookup_does_not_hold_the_search(hub, monkeypatch):
