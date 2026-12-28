@@ -14,15 +14,15 @@ def test_peak_kept_per_model_file_and_saved(monkeypatch):
     f.step(2, decoded=80)
     f.step(4, decoded=100)  # yavaşladı: rekor düşmez
     f.step(6, decoded=0, busy=False)
-    assert usage._peaks == {"qwen4|A.gguf": 40.0}
+    assert usage._peaks == {"standart|A.gguf": 40.0}
     usage.save(NOW)
     usage.reset()
     usage.load(NOW)
-    assert usage._peaks == {"qwen4|A.gguf": 40.0}
+    assert usage._peaks == {"standart|A.gguf": 40.0}
     dosya[0] = "B.gguf"  # karta başka model: kendi rekoru
     f.step(8, busy=True)
     f.step(10, decoded=20)
-    assert usage._peaks == {"qwen4|A.gguf": 40.0, "qwen4|B.gguf": 10.0}
+    assert usage._peaks == {"standart|A.gguf": 40.0, "standart|B.gguf": 10.0}
 
 
 def test_late_sample_is_not_a_peak(monkeypatch):

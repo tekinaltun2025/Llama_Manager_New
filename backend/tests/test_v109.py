@@ -80,7 +80,7 @@ def test_arena_autoload_409(pm, monkeypatch):
         return "http://x"
 
     monkeypatch.setattr(farm, "chat_url", ready)
-    r = client.post("/api/arena/compare", json={"model_a": "m.gguf", "model_b": "qwen4", "source_b": "farm", "prompt": "hi", "auto_load": True})
+    r = client.post("/api/arena/compare", json={"model_a": "m.gguf", "model_b": "standart", "source_b": "farm", "prompt": "hi", "auto_load": True})
     assert r.status_code == 409 and "Not enough memory" in r.json()["detail"]
 
 
@@ -88,7 +88,7 @@ def test_arena_autoload_409(pm, monkeypatch):
 
 @pytest.fixture
 def farm_state(monkeypatch):
-    state = {"swap": {"qwen4": "ready", "flash-next": "starting", "ocr": "ready"}, "npu": None}
+    state = {"swap": {"standart": "ready", "flash-next": "starting", "ocr": "ready"}, "npu": None}
 
     async def running():
         return dict(state["swap"])
@@ -105,7 +105,7 @@ def farm_state(monkeypatch):
 
 def test_chat_targets(farm_state):
     ids = [t["id"] for t in client.get("/api/chat/targets").json()]
-    assert ids == ["runner:r.gguf", "farm:qwen4"]  # yükleniyor olanlar ve ocr yok
+    assert ids == ["runner:r.gguf", "farm:standart"]  # yükleniyor olanlar ve ocr yok
     farm_state["npu"] = "gemma4-it:e4b"
     t = client.get("/api/chat/targets").json()
     assert t[-1]["id"] == "npu:gemma4-it:e4b" and t[-1]["source"] == "npu"
@@ -234,7 +234,7 @@ def test_definitions_default_matches_builtin():
 def test_definitions_valid_file(tmp_path):
     d, _ = farm.load_definitions("")
     d["items"] = [i for i in d["items"] if i["id"] != "comfyui"]
-    d["presets"] = [{"id": "x", "name": {"en": "X", "tr": "X"}, "note": {"en": "n", "tr": "n"}, "steps": [["start", "qwen4"]]}]
+    d["presets"] = [{"id": "x", "name": {"en": "X", "tr": "X"}, "note": {"en": "n", "tr": "n"}, "steps": [["start", "standart"]]}]
     d["farm_config"] = "~/farm.yaml"
     f = tmp_path / "defs.json"
     f.write_text(json.dumps(d))
@@ -437,8 +437,8 @@ def test_farm_proxy_upstream_errors(farm_state, monkeypatch, exc, code):
             raise getattr(httpx, exc)("x")
 
     monkeypatch.setattr("httpx.AsyncClient", Boom)
-    r = client.post("/api/chat", json={"model_name": "qwen4", "source": "farm", "prompt": "hi", "stream": False})
-    assert r.status_code == code and "qwen4" in r.json()["detail"]
+    r = client.post("/api/chat", json={"model_name": "standart", "source": "farm", "prompt": "hi", "stream": False})
+    assert r.status_code == code and "standart" in r.json()["detail"]
 
 
 def test_farm_proxy_stream_connect_error(farm_state, monkeypatch):
@@ -458,7 +458,7 @@ def test_farm_proxy_stream_connect_error(farm_state, monkeypatch):
             pass
 
     monkeypatch.setattr("httpx.AsyncClient", Boom)
-    r = client.post("/api/chat", json={"model_name": "qwen4", "source": "farm", "prompt": "hi", "stream": True})
+    r = client.post("/api/chat", json={"model_name": "standart", "source": "farm", "prompt": "hi", "stream": True})
     assert r.status_code == 502
 
 

@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.38** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.39** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Advanced start |
 |---|---|
@@ -191,12 +191,12 @@ llama-swap config:
 
 ```yaml
 models:
-  "Default":
+  "Fast":
     proxy: "http://127.0.0.1:10010"
     checkEndpoint: /v1/models
     cmd: >
       /path/to/repo/deploy/gufo-serve.sh /path/to/bin/gufo /path/to/model.args
-      --host 127.0.0.1 --port 10010 --served-model-name Default
+      --host 127.0.0.1 --port 10010 --served-model-name Fast
 ```
 
 To run it next to the main model, put both in one group with `swap: false, exclusive: true`, and the
@@ -211,16 +211,19 @@ definition order, and the pins block every other model, **aliases included**. Th
 ```yaml
 profiles:
   "only:none":
-    pins: {"qwen4": ~, "ana": ~, "Default": ~, "flash-next": ~, "derin": ~}
-  "only:qwen4":
-    pins: {"Default": ~, "flash-next": ~, "derin": ~}
-  "only:Default":
-    pins: {"qwen4": ~, "ana": ~, "flash-next": ~, "derin": ~}
-  "only:qwen4+Default":
+    pins: {"standart": ~, "qwen4": ~, "ana": ~, "Fast": ~, "Default": ~, "flash-next": ~, "derin": ~}
+  "only:standart":
+    pins: {"Fast": ~, "Default": ~, "flash-next": ~, "derin": ~}
+  "only:Fast":
+    pins: {"standart": ~, "qwen4": ~, "ana": ~, "flash-next": ~, "derin": ~}
+  "only:standart+Fast":
     pins: {"flash-next": ~, "derin": ~}
   "only:flash-next":
-    pins: {"qwen4": ~, "ana": ~, "Default": ~}
+    pins: {"standart": ~, "qwen4": ~, "ana": ~, "Fast": ~, "Default": ~}
 ```
+
+Clients that still send the old names (`qwen4`, `Default`) keep working if those names are listed under `aliases` of
+the model in the llama-swap config.
 
 DeepSeek V4.1 Flash (`UD-IQ2_XXS`, 300 GB) is larger than memory: Gufo streams its experts from the SSD
 through a cache of `stream_cache_gb` (in the `gufo` section; without it the model is not listed). Plan for the

@@ -11,12 +11,12 @@ def test_fixed_model_cannot_be_changed(calls, monkeypatch):
     assert client.post("/api/farm/ocr/model", json={"dosya": "x.gguf"}).status_code == 400
     assert calls == []
     assert asyncio.run(farm._item_status("ocr", {}))["sabit"] is True
-    assert asyncio.run(farm._item_status("qwen4", {}))["sabit"] is False
+    assert asyncio.run(farm._item_status("standart", {}))["sabit"] is False
 
 
 def test_deep_model_swaps_with_the_others(mem, calls):
     mem["gerekli"] = 13.0  # tek başına sığmaz (20 - 8)
-    for acik, acilan in (("qwen4", "flash-next"), ("Default", "flash-next"), ("flash-next", "Default")):
+    for acik, acilan in (("standart", "flash-next"), ("Fast", "flash-next"), ("flash-next", "Fast")):
         mem["durum"], mem["bellek"] = {acik: "acik"}, {acik: 20.0}
         assert client.post(f"/api/farm/{acilan}/start").status_code == 200
 
@@ -25,6 +25,6 @@ def test_swap_partners_single_string_still_valid(tmp_path):
     d = json.load(open(farm.DEFAULTS_FILE, encoding="utf-8"))
     f = tmp_path / "d.json"
     for v, gecerli in (("flash-next", True), (["flash-next"], True), (["yok"], False), ([["a"]], False), (5, False)):
-        d["swap_partners"] = {"qwen4": v}
+        d["swap_partners"] = {"standart": v}
         f.write_text(json.dumps(d))
         assert (farm.load_definitions(str(f))[1] is None) is gecerli

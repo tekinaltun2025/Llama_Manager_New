@@ -1,7 +1,7 @@
 // Renk modele bağlı ve sabittir: bellek çubuğu, model listesi ve grafikler aynı işlevi kullanır
 // (değerler tasarıma göre CSS'te: --series-*)
 const PALET = [1, 2, 3, 4, 5, 6, 7].map((n) => `var(--series-${n})`);
-const SABIT = ['qwen4', 'Default', 'flash-next', 'ocr'];
+const SABIT = ['standart', 'Fast', 'flash-next', 'ocr'];
 const NPU = PALET[4]; // NPU modeli grafikte yok: rengi Runner modelleriyle ortak
 
 export function colorFor(id) {

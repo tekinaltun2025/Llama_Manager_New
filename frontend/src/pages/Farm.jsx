@@ -16,7 +16,7 @@ const DURUM = {
 };
 
 // Kart açılınca llama-swap'ta kapananlar (backend farm_defaults.json "swap_partners" ile aynı)
-const SWAP_PARTNER = { qwen4: ['flash-next'], Default: ['flash-next'], 'flash-next': ['qwen4', 'Default'] };
+const SWAP_PARTNER = { standart: ['flash-next'], Fast: ['flash-next'], 'flash-next': ['standart', 'Fast'] };
 
 // Kartın son kayıt satırları (hata nedenini görmek için)
 function LogLink({ id }) {

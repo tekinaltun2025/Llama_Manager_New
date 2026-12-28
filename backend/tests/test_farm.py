@@ -44,7 +44,7 @@ def calls(monkeypatch):
 
 def test_status_format(monkeypatch):
     async def running():
-        return {"flash-next": "ready", "qwen4": "starting"}
+        return {"flash-next": "ready", "standart": "starting"}
 
     async def unit(name):
         return ("active" if name == "ema-tts.service" else "inactive", 0)
@@ -55,9 +55,9 @@ def test_status_format(monkeypatch):
     monkeypatch.setattr(farm, "_pids_by_cmd", lambda *a: [])
     data = client.get("/api/farm/status").json()
     by_id = {o["id"]: o for o in data["ogeler"]}
-    assert set(by_id) == {"qwen4", "Default", "flash-next", "ocr", "stt", "tts", "tts-hizli", "comfyui"}
+    assert set(by_id) == {"standart", "Fast", "flash-next", "ocr", "stt", "tts", "tts-hizli", "comfyui"}
     assert by_id["flash-next"]["durum"] == "acik"
-    assert by_id["qwen4"]["durum"] == "yukleniyor"
+    assert by_id["standart"]["durum"] == "yukleniyor"
     assert by_id["comfyui"]["durum"] == "kapali"
     assert by_id["tts"]["durum"] == "acik"
     assert by_id["stt"]["durum"] == "kapali"
@@ -73,7 +73,7 @@ def test_unknown_id_404(calls):
 
 def test_medya_order(calls):
     assert client.post("/api/farm/preset/medya").status_code == 200
-    assert calls == [("stop", "qwen4"), ("stop", "Default"), ("stop", "flash-next"), ("start", "comfyui")]
+    assert calls == [("stop", "standart"), ("stop", "Fast"), ("stop", "flash-next"), ("start", "comfyui")]
 
 
 def test_start_stop(calls):
@@ -97,12 +97,12 @@ def _status(monkeypatch, running):
 
 
 def test_closing_states_are_kapali(monkeypatch):
-    farm._loading.add("qwen4")
+    farm._loading.add("standart")
     try:
-        got = _status(monkeypatch, {"qwen4": "stopping", "flash-next": "shutdown"})
+        got = _status(monkeypatch, {"standart": "stopping", "flash-next": "shutdown"})
     finally:
-        farm._loading.discard("qwen4")
-    assert got["qwen4"] == got["flash-next"] == "kapali"
+        farm._loading.discard("standart")
+    assert got["standart"] == got["flash-next"] == "kapali"
 
 
 def test_stop_model_clears_loading(monkeypatch):
@@ -114,9 +114,9 @@ def test_stop_model_clears_loading(monkeypatch):
         return {}
 
     monkeypatch.setattr(farm, "_swap_running", running)
-    farm._loading.add("qwen4")
-    client.post("/api/farm/qwen4/stop")
-    assert "qwen4" not in farm._loading
+    farm._loading.add("standart")
+    client.post("/api/farm/standart/stop")
+    assert "standart" not in farm._loading
 
 
 def test_stt_stop_race_is_silent(monkeypatch):
@@ -197,14 +197,14 @@ def test_set_model_only_touches_slot(cfg):
 
     path, md = cfg
     before = path.read_text()
-    assert client.post("/api/farm/qwen4/model", json={"dosya": "plain.gguf"}).status_code == 200
+    assert client.post("/api/farm/standart/model", json={"dosya": "plain.gguf"}).status_code == 200
     after = path.read_text()
-    old_body, old_rest = _block(before, "qwen4")
-    new_body, new_rest = _block(after, "qwen4")
+    old_body, old_rest = _block(before, "standart")
+    new_body, new_rest = _block(after, "standart")
     assert old_rest[:] == new_rest  # diğer yuvalar ve yorumlar aynı
     assert not any("--mmproj" in l for l in new_body)  # plain.gguf'un mmproj'u yok
     assert any(l.strip() == f"-m {md.parent / 'other' / 'plain.gguf'}" for l in new_body)
-    cmd = yaml.safe_load(after)["models"]["qwen4"]["cmd"]
+    cmd = yaml.safe_load(after)["models"]["standart"]["cmd"]
     assert "-c 131072" in cmd and "plain.gguf" in cmd
 
 
@@ -221,16 +221,16 @@ def test_set_model_mmproj_added_when_absent(cfg):
 def test_set_model_errors(cfg):
     assert client.post("/api/farm/tts/model", json={"dosya": "plain.gguf"}).status_code == 404
     assert client.post("/api/farm/yok/model", json={"dosya": "plain.gguf"}).status_code == 404
-    assert client.post("/api/farm/qwen4/model", json={"dosya": "yok.gguf"}).status_code == 400
-    assert client.post("/api/farm/qwen4/model", json={"dosya": "../x.gguf"}).status_code == 400
-    assert client.post("/api/farm/qwen4/model", json={"dosya": "big-00002-of-00002.gguf"}).status_code == 400
+    assert client.post("/api/farm/standart/model", json={"dosya": "yok.gguf"}).status_code == 400
+    assert client.post("/api/farm/standart/model", json={"dosya": "../x.gguf"}).status_code == 400
+    assert client.post("/api/farm/standart/model", json={"dosya": "big-00002-of-00002.gguf"}).status_code == 400
 
 
 def test_status_has_model_fields(cfg, monkeypatch):
     got = _status(monkeypatch, {})
     data = client.get("/api/farm/status").json()
     by_id = {o["id"]: o for o in data["ogeler"]}
-    assert by_id["qwen4"]["model"].endswith(".gguf") and "model" not in by_id["tts"]
+    assert by_id["standart"]["model"].endswith(".gguf") and "model" not in by_id["tts"]
     assert data["modeller"] == [{"dosya": "plain.gguf", "ad": "plain"}, {"dosya": "vis.gguf", "ad": "vis"}]
 
 
@@ -249,8 +249,8 @@ def test_modeller_sorted_case_insensitive(cfg):
 def test_mmproj_prefers_exact_f16_over_bf16(cfg):
     path, md = cfg
     (md / "mmproj-vis-BF16.gguf").write_bytes(b"")
-    client.post("/api/farm/qwen4/model", json={"dosya": "vis.gguf"})
-    body = _block(path.read_text(), "qwen4")[0]
+    client.post("/api/farm/standart/model", json={"dosya": "vis.gguf"})
+    body = _block(path.read_text(), "standart")[0]
     assert any(l.strip() == f"--mmproj {md / 'mmproj-vis-F16.gguf'}" for l in body)
 
 
@@ -260,8 +260,8 @@ def test_status_model_resolves_blob_to_listed_name(cfg):
     (md / "plain.gguf").unlink()
     (md / "plain.gguf").symlink_to(blob)
     blob.write_bytes(b"")
-    _point(path, "qwen4", blob)
-    assert farm._slot_model("qwen4") == "plain.gguf"
+    _point(path, "standart", blob)
+    assert farm._slot_model("standart") == "plain.gguf"
     assert farm._slot_model("flash-next").endswith(".gguf")  # eşleşme yok: basename
 
 
@@ -275,7 +275,7 @@ def test_set_model_missing_file_400_without_stopping(cfg, monkeypatch):
     monkeypatch.setattr(farm, "_stop", stop)
     monkeypatch.setattr(farm, "_listable", lambda: ["gone.gguf"])
     before = path.read_text()
-    assert client.post("/api/farm/qwen4/model", json={"dosya": "gone.gguf"}).status_code == 400
+    assert client.post("/api/farm/standart/model", json={"dosya": "gone.gguf"}).status_code == 400
     assert stopped == [] and path.read_text() == before
 
 
@@ -299,30 +299,30 @@ def mem(monkeypatch, calls):
 
 def test_start_insufficient_memory_409(mem, calls):
     mem["gerekli"] = 13.0  # 13 > 20 - 8
-    r = client.post("/api/farm/qwen4/start")
+    r = client.post("/api/farm/standart/start")
     assert r.status_code == 409 and "Yeterli bellek yok" in r.json()["detail"]
     assert calls == []
 
 
 def test_start_sufficient_memory(mem, calls):
-    assert client.post("/api/farm/qwen4/start").status_code == 200
-    assert calls == [("start", "qwen4")]
+    assert client.post("/api/farm/standart/start").status_code == 200
+    assert calls == [("start", "standart")]
 
 
 def test_start_already_open_noop(mem, calls):
-    mem["durum"]["qwen4"] = "acik"
+    mem["durum"]["standart"] = "acik"
     mem["gerekli"] = 999.0
-    assert client.post("/api/farm/qwen4/start").status_code == 200
-    mem["durum"]["qwen4"] = "yukleniyor"
-    assert client.post("/api/farm/qwen4/start").status_code == 200
+    assert client.post("/api/farm/standart/start").status_code == 200
+    mem["durum"]["standart"] = "yukleniyor"
+    assert client.post("/api/farm/standart/start").status_code == 200
     assert calls == []
 
 
 def test_swap_partner_memory_counted(mem, calls):
     mem["gerekli"] = 13.0
     mem["durum"]["flash-next"], mem["bellek"]["flash-next"] = "acik", 20.0
-    assert client.post("/api/farm/qwen4/start").status_code == 200  # 13 <= 40 - 8
-    assert calls == [("start", "qwen4")]
+    assert client.post("/api/farm/standart/start").status_code == 200  # 13 <= 40 - 8
+    assert calls == [("start", "standart")]
 
 
 def test_preset_insufficient_memory_stops_nothing(mem, calls):
@@ -341,8 +341,8 @@ def test_gerekli_gb_sums_parts_and_mmproj(cfg):
     (md / "m-00001-of-00002.gguf").write_bytes(b"x" * 1000)
     (md / "m-00002-of-00002.gguf").write_bytes(b"x" * 500)
     (md / "mmproj-F16.gguf").write_bytes(b"x" * 100)
-    _point(path, "qwen4", f"{md}/m-00001-of-00002.gguf\n      --mmproj {md}/mmproj-F16.gguf")
-    assert farm._gerekli_gb("qwen4") == pytest.approx(1600 * 1.2 / 1024**3)
+    _point(path, "standart", f"{md}/m-00001-of-00002.gguf\n      --mmproj {md}/mmproj-F16.gguf")
+    assert farm._gerekli_gb("standart") == pytest.approx(1600 * 1.2 / 1024**3)
 
 
 def _point(path, id_, target):
@@ -377,7 +377,7 @@ def test_gerekli_gb_missing_file_400(cfg, kapali):
 def test_gerekli_gb_unreadable_config_400(cfg, kapali):
     path, md = cfg
     path.unlink()
-    r = client.post("/api/farm/qwen4/start")
+    r = client.post("/api/farm/standart/start")
     assert r.status_code == 400 and r.json()["detail"] == "Çiftlik ayar dosyası okunamadı."
 
 
@@ -410,7 +410,7 @@ def test_broken_symlinks_skipped(cfg):
 
 def test_kapat_preset(calls):
     assert client.post("/api/farm/preset/kapat").status_code == 200
-    assert calls == [("stop", "qwen4"), ("stop", "Default"), ("stop", "flash-next"), ("stop", "ocr"), ("stop", "comfyui"), ("stop", "tts-hizli")]
+    assert calls == [("stop", "standart"), ("stop", "Fast"), ("stop", "flash-next"), ("stop", "ocr"), ("stop", "comfyui"), ("stop", "tts-hizli")]
     assert client.post("/api/farm/lmstudio/start").status_code == 404
 
 
@@ -458,8 +458,8 @@ def test_stt_memory_and_missing_file(stt, calls, monkeypatch):
 
 def test_dilimler(monkeypatch):
     async def item(i, running):
-        return {"id": i, "ad": i, "durum": "acik" if i == "qwen4" else "kapali",
-                "bellek_gb": 40.0 if i == "qwen4" else None}
+        return {"id": i, "ad": i, "durum": "acik" if i == "standart" else "kapali",
+                "bellek_gb": 40.0 if i == "standart" else None}
 
     class M:
         ram_used, ram_total = 60 * 1024, 100 * 1024
@@ -475,7 +475,7 @@ def test_dilimler(monkeypatch):
     monkeypatch.setattr(farm.hardware_monitor, "get_all_metrics", metrics)
     monkeypatch.setattr(farm, "_bos_gb", lambda: 30.0)
     d = client.get("/api/farm/status").json()["bellek"]["dilimler"]
-    assert d == [{"id": "system", "ad": "Sistem ve uygulamalar", "gb": 30.0}, {"id": "qwen4", "ad": "qwen4", "gb": 40.0},
+    assert d == [{"id": "system", "ad": "Sistem ve uygulamalar", "gb": 30.0}, {"id": "standart", "ad": "standart", "gb": 40.0},
                  {"id": "free", "ad": "Boş", "gb": 30.0}]
 
 
@@ -484,7 +484,7 @@ def test_gpu_kib_smoke():
 
 
 def test_set_model_non_string_400(stt, calls):
-    for yol in ("stt", "qwen4"):
+    for yol in ("stt", "standart"):
         for v in (["a"], 5, None, {"x": 1}):
             assert client.post(f"/api/farm/{yol}/model", json={"dosya": v}).status_code == 400
     assert calls == []
@@ -667,7 +667,7 @@ def test_kapat_continues_after_error(monkeypatch):
 
     async def bad(id_):
         got.append(id_)
-        if id_ == "qwen4":
+        if id_ == "standart":
             raise RuntimeError("x")
 
     async def unload(n):
@@ -677,7 +677,7 @@ def test_kapat_continues_after_error(monkeypatch):
     monkeypatch.setattr(farm, "_stop", bad)
     monkeypatch.setattr(farm.process_manager, "unload_model", unload)
     r = client.post("/api/farm/preset/kapat")
-    assert got == ["qwen4", "Default", "flash-next", "ocr", "comfyui", "tts-hizli", "PaddleOCR-VL-1.6-GGUF.gguf"]
+    assert got == ["standart", "Fast", "flash-next", "ocr", "comfyui", "tts-hizli", "PaddleOCR-VL-1.6-GGUF.gguf"]
     assert r.status_code == 502 and "Ana model" in r.json()["detail"]
 
 
@@ -700,11 +700,11 @@ def _names(c):
 
 
 def test_i18n_card_names_default_english(_kartlar):
-    assert _names(client_en)["qwen4"] == "Main model"
+    assert _names(client_en)["standart"] == "Main model"
 
 
 def test_i18n_card_names_turkish_header(_kartlar):
-    assert _names(client)["qwen4"] == "Ana model"
+    assert _names(client)["standart"] == "Ana model"
 
 
 def test_i18n_error_detail_both_languages():

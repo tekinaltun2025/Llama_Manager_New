@@ -138,12 +138,12 @@ def test_second_start_counts_model_still_loading(monkeypatch):
     farm._loading.clear()
 
     async def ikisi():
-        return await asyncio.gather(farm.start("qwen4"), farm.start("Default"), return_exceptions=True)
+        return await asyncio.gather(farm.start("standart"), farm.start("Fast"), return_exceptions=True)
 
     try:
         a, b = asyncio.run(ikisi())
-        assert basla == ["qwen4"] and isinstance(b, HTTPException) and b.status_code == 409
-        assert asyncio.run(farm._bekleyen_gb()) == 30 and asyncio.run(farm._bekleyen_gb({"qwen4"})) == 0
+        assert basla == ["standart"] and isinstance(b, HTTPException) and b.status_code == 409
+        assert asyncio.run(farm._bekleyen_gb()) == 30 and asyncio.run(farm._bekleyen_gb({"standart"})) == 0
     finally:
         farm._loading.clear()
 
@@ -200,32 +200,32 @@ def ayarla(*ids):
 
 def test_off_is_not_restarted_and_releases_lock(d):
     ayarla()
-    d.calisan["qwen4"] = "ready"
-    manual.add("qwen4")
+    d.calisan["standart"] = "ready"
+    manual.add("standart")
     kos(tur(0))
-    assert d.etkin == "only:qwen4"
+    assert d.etkin == "only:standart"
     d.calisan.clear()
     kos(*[tur(t) for t in range(5, 200, 5)])
     assert d.basla == [] and manual.load() == [] and d.etkin is None
 
 
 def test_on_restarts_card_that_was_only_seen_ready(d):
-    ayarla("qwen4")
+    ayarla("standart")
     kos(*[tur(t) for t in range(0, 100, 5)])
     assert d.basla == []  # hiç açık görülmedi: yüklenmez
-    d.calisan["qwen4"] = "ready"
+    d.calisan["standart"] = "ready"
     kos(tur(100))
     d.calisan.clear()
     kos(tur(105), tur(116))
-    assert [i for i, _ in d.basla] == ["qwen4"]
+    assert [i for i, _ in d.basla] == ["standart"]
 
 
 def test_on_does_not_undo_stop_or_switch(d):
-    ayarla("qwen4", "Default")
-    d.calisan["qwen4"] = "ready"
-    kos(tur(0), lambda: farm.stop("qwen4"), *[tur(t) for t in range(5, 60, 5)])
+    ayarla("standart", "Fast")
+    d.calisan["standart"] = "ready"
+    kos(tur(0), lambda: farm.stop("standart"), *[tur(t) for t in range(5, 60, 5)])
     assert d.basla == [] and manual.load() == []
-    d.calisan["qwen4"] = "ready"
+    d.calisan["standart"] = "ready"
     kos(tur(100))
     d.calisan.clear()
     d.calisan["flash-next"] = "ready"  # yerine başkası açıldı
@@ -234,50 +234,50 @@ def test_on_does_not_undo_stop_or_switch(d):
 
 
 def test_stopping_card_is_not_wanted_again(d):
-    ayarla("qwen4")
-    d.calisan["qwen4"] = "ready"
-    farm._durduruluyor.add("qwen4")
+    ayarla("standart")
+    d.calisan["standart"] = "ready"
+    farm._durduruluyor.add("standart")
     kos(tur(0))
     assert manual.load() == []
 
 
 def test_request_right_after_stop_is_wanted_again(d):
-    ayarla("qwen4")
-    d.calisan["qwen4"] = "ready"
+    ayarla("standart")
+    d.calisan["standart"] = "ready"
 
     async def istek():  # denetim turu gelmeden bir istek modeli yeniden açtı
-        d.calisan["qwen4"] = "ready"
-    kos(tur(0), lambda: farm.stop("qwen4"), istek, tur(5))
-    assert manual.load() == ["qwen4"]
+        d.calisan["standart"] = "ready"
+    kos(tur(0), lambda: farm.stop("standart"), istek, tur(5))
+    assert manual.load() == ["standart"]
 
 
 def test_auto_restart_endpoint(d):
     ayarla()
-    manual.add("qwen4")  # önceden düşmüş
-    r = client.post("/api/farm/qwen4/auto-restart", json={"on": True})
-    assert r.status_code == 200 and user_settings.load()["auto_restart"] == ["qwen4"] and manual.load() == []
+    manual.add("standart")  # önceden düşmüş
+    r = client.post("/api/farm/standart/auto-restart", json={"on": True})
+    assert r.status_code == 200 and user_settings.load()["auto_restart"] == ["standart"] and manual.load() == []
     kos(*[tur(t) for t in range(0, 60, 5)])
     assert d.basla == []
-    client.post("/api/farm/qwen4/auto-restart", json={"on": False})
+    client.post("/api/farm/standart/auto-restart", json={"on": False})
     assert user_settings.load()["auto_restart"] == []
     assert client.post("/api/farm/ocr/auto-restart", json={"on": True}).status_code == 404
-    assert client.post("/api/farm/qwen4/auto-restart", json={"on": 1}).status_code == 400
-    ayarla("qwen4")  # eski kalmış Ayarlar formu seçimi ezmez
+    assert client.post("/api/farm/standart/auto-restart", json={"on": 1}).status_code == 400
+    ayarla("standart")  # eski kalmış Ayarlar formu seçimi ezmez
     assert client.put("/api/settings", json={"auto_restart": [], "language": "en"}).status_code == 200
-    assert user_settings.load()["auto_restart"] == ["qwen4"]
+    assert user_settings.load()["auto_restart"] == ["standart"]
 
 
 def test_no_switch_for_card_with_idle_timeout(tmp_path, monkeypatch):
-    (tmp_path / "c.yaml").write_text('models:\n  "qwen4":\n    ttl: 0\n  "flash-next":\n    ttl: 900\n')
+    (tmp_path / "c.yaml").write_text('models:\n  "standart":\n    ttl: 0\n  "flash-next":\n    ttl: 900\n')
     monkeypatch.setattr(farm, "FARM_CONFIG", str(tmp_path / "c.yaml"))
-    ayarla("qwen4", "flash-next")
+    ayarla("standart", "flash-next")
 
     def secenek(id_):
         return asyncio.run(farm._item_status(id_, {}))["otomatik"]
-    assert secenek("qwen4") is True and secenek("flash-next") is None
+    assert secenek("standart") is True and secenek("flash-next") is None
     assert client.post("/api/farm/flash-next/auto-restart", json={"on": True}).status_code == 400
     monkeypatch.setattr(farm, "FARM_CONFIG", str(tmp_path / "yok.yaml"))
-    assert secenek("qwen4") is None
+    assert secenek("standart") is None
 
 
 @pytest.mark.parametrize("birim", ["llama-runner-9001", None])
@@ -508,7 +508,7 @@ def test_stream_error_is_valid_json(monkeypatch):
     gercek = httpx.AsyncClient
     monkeypatch.setattr(chat.httpx, "AsyncClient", lambda **k: gercek(transport=httpx.MockTransport(
         lambda r: httpx.Response(400, text='{"error": "it\'s \\"bad\\""}\n'))))
-    r = client.post("/api/chat", json={"model_name": "qwen4", "source": "farm", "prompt": "x"})
+    r = client.post("/api/chat", json={"model_name": "standart", "source": "farm", "prompt": "x"})
     assert json.loads(r.text.removeprefix("data: "))["error"].startswith('{"error": "it\'s')
 
 

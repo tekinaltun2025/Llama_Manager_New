@@ -167,8 +167,8 @@ def test_delete_running_409(mdir, procs, swap, monkeypatch):
     procs.append(_proc("m.gguf", path=str(d / "m.gguf")))
     assert client.delete("/api/models/m.gguf").status_code == 409
     procs.clear()
-    swap["qwen4"] = "ready"
-    monkeypatch.setattr(farm, "_slot_files", lambda id_: [os.path.realpath(d / "m.gguf")] if id_ == "qwen4" else [])
+    swap["standart"] = "ready"
+    monkeypatch.setattr(farm, "_slot_files", lambda id_: [os.path.realpath(d / "m.gguf")] if id_ == "standart" else [])
 
     async def liste():
         return dict(swap)
@@ -194,12 +194,12 @@ def test_disk_usage(mdir):
 def test_connect_info(procs, swap, monkeypatch):
     procs.append(_proc("m.gguf", port=9005))
     procs.append(_proc("loading.gguf", status=ModelStatus.LOADING))
-    swap.update({"qwen4": "ready", "flash-next": "starting"})
+    swap.update({"standart": "ready", "flash-next": "starting"})
     monkeypatch.setattr(farm, "SWAP", "http://127.0.0.1:8080")
     r = client.get("/api/chat/connect").json()
     assert r == [
         {"id": "runner:m.gguf", "source": "runner", "model": "m.gguf", "base_url": "http://127.0.0.1:9005/v1", "local_only": True},
-        {"id": "farm:qwen4", "source": "farm", "model": "qwen4", "base_url": "http://127.0.0.1:8080/v1", "local_only": True},
+        {"id": "farm:standart", "source": "farm", "model": "standart", "base_url": "http://127.0.0.1:8080/v1", "local_only": True},
     ]
     monkeypatch.setattr(farm.settings, "LLAMA_SERVER_HOST", "0.0.0.0")
     r = client.get("/api/chat/connect", headers={"Host": "localhost"}).json()
@@ -219,10 +219,10 @@ def test_failed_unit_and_model_reason(monkeypatch, swap):
     monkeypatch.setattr(farm, "_exec", ex)
     monkeypatch.setattr(farm, "_listener_pid", lambda port: None)
     monkeypatch.setattr(farm, "_pids_by_cmd", lambda *a: [])
-    monkeypatch.setitem(farm._hatalar, "qwen4", "ReadTimeout")
+    monkeypatch.setitem(farm._hatalar, "standart", "ReadTimeout")
     st = {o["id"]: o for o in client.get("/api/farm/status").json()["ogeler"]}
     assert st["tts-hizli"]["durum"] == "hata" and "exit-code" in st["tts-hizli"]["hata"]
-    assert st["qwen4"]["durum"] == "hata" and "ReadTimeout" in st["qwen4"]["hata"]
+    assert st["standart"]["durum"] == "hata" and "ReadTimeout" in st["standart"]["hata"]
     assert st["flash-next"]["durum"] == "kapali" and st["flash-next"]["hata"] is None
 
 
@@ -260,11 +260,11 @@ def test_warm_records_error_unless_stopped(monkeypatch):
         raise httpx.ConnectError("x")
 
     monkeypatch.setattr(farm, "_swap", bad)
-    farm._loading.add("qwen4")
-    asyncio.run(farm._warm("qwen4"))
-    assert farm._hatalar.pop("qwen4") == "ConnectError"
-    asyncio.run(farm._warm("qwen4"))  # _loading'de değil: Durdur ile kesildi
-    assert "qwen4" not in farm._hatalar
+    farm._loading.add("standart")
+    asyncio.run(farm._warm("standart"))
+    assert farm._hatalar.pop("standart") == "ConnectError"
+    asyncio.run(farm._warm("standart"))  # _loading'de değil: Durdur ile kesildi
+    assert "standart" not in farm._hatalar
 
 
 def test_log_endpoint(monkeypatch):
@@ -275,7 +275,7 @@ def test_log_endpoint(monkeypatch):
         return 0, "\n".join(f"line {i}" for i in range(80))
 
     class R:
-        text = "[INFO] <qwen4> ok\n[INFO] <qwen4-big> no\n[WARN] starting qwen4 failed\nother"
+        text = "[INFO] <standart> ok\n[INFO] <standart-big> no\n[WARN] starting standart failed\nother"
 
     async def sw(method, path, **kw):
         assert (method, path) == ("GET", "/logs")
@@ -288,7 +288,7 @@ def test_log_endpoint(monkeypatch):
     assert calls[0] == (("journalctl", "--user", "-u", "farm-tts.service", "-n", "50", "--no-pager", "-o", "cat"), 5)
     client.get("/api/farm/npu/log")
     assert calls[1][0][3] == farm.NPU_UNIT
-    assert client.get("/api/farm/qwen4/log").json()["satirlar"] == ["[INFO] <qwen4> ok", "[WARN] starting qwen4 failed"]
+    assert client.get("/api/farm/standart/log").json()["satirlar"] == ["[INFO] <standart> ok", "[WARN] starting standart failed"]
     assert client.get("/api/farm/x.service/log").status_code == 404 and len(calls) == 2
 
 
@@ -407,7 +407,7 @@ def test_startup_preset(monkeypatch, swap, procs):
     user_settings.update({"startup_preset": "gunluk"}, farm.PRESETS)
     assert asyncio.run(farm.apply_startup_preset()) == "skipped" and not called  # llama-swap kapalı
     swap_up.append(1)
-    swap["qwen4"] = "ready"
+    swap["standart"] = "ready"
     assert asyncio.run(farm.apply_startup_preset()) == "skipped" and not called
     swap.clear()
     procs.append(_proc("m.gguf"))
@@ -456,7 +456,7 @@ def test_try_not_running_409_never_calls(upstream, swap, monkeypatch):
     assert client.post("/api/farm/ocr/try", files=img).status_code == 409
     assert client.post("/api/farm/stt/try", files={"file": ("a.wav", b"x", "audio/wav")}).status_code == 409
     assert client.post("/api/farm/tts-hizli/try", data={"text": "x"}).status_code == 409
-    assert client.post("/api/farm/qwen4/try", data={"text": "x"}).status_code == 404
+    assert client.post("/api/farm/standart/try", data={"text": "x"}).status_code == 404
     assert upstream == []
 
 
@@ -515,7 +515,7 @@ def test_try_checks_before_body(upstream, swap, monkeypatch):
     monkeypatch.setattr(farm, "_listener_pid", lambda port: None)
     swap["ocr"] = "ready"
     big = {"content-length": str(farm.DENE_SINIR + farm.DENE_EK + 1)}
-    assert client.post("/api/farm/qwen4/try", content=b"x", headers=big).status_code == 404
+    assert client.post("/api/farm/standart/try", content=b"x", headers=big).status_code == 404
     assert client.post("/api/farm/stt/try", content=b"x", headers=big).status_code == 409
     assert client.post("/api/farm/ocr/try", content=b"x", headers=big).status_code == 413
     assert client.post("/api/farm/ocr/try", content=iter([b"x"])).status_code == 411  # chunked: uzunluk yok

@@ -165,12 +165,12 @@ bir model seçin. llama-swap ayarında:
 
 ```yaml
 models:
-  "Default":
+  "Fast":
     proxy: "http://127.0.0.1:10010"
     checkEndpoint: /v1/models
     cmd: >
       /path/to/repo/deploy/gufo-serve.sh /path/to/bin/gufo /path/to/model.args
-      --host 127.0.0.1 --port 10010 --served-model-name Default
+      --host 127.0.0.1 --port 10010 --served-model-name Fast
 ```
 
 Ana modelle birlikte açık kalması için ikisini `swap: false, exclusive: true` olan tek gruba, derin modeli
@@ -185,16 +185,19 @@ kart kimlikleridir; `pins` geri kalan her modeli **takma adlarıyla birlikte** e
 ```yaml
 profiles:
   "only:none":
-    pins: {"qwen4": ~, "ana": ~, "Default": ~, "flash-next": ~, "derin": ~}
-  "only:qwen4":
-    pins: {"Default": ~, "flash-next": ~, "derin": ~}
-  "only:Default":
-    pins: {"qwen4": ~, "ana": ~, "flash-next": ~, "derin": ~}
-  "only:qwen4+Default":
+    pins: {"standart": ~, "qwen4": ~, "ana": ~, "Fast": ~, "Default": ~, "flash-next": ~, "derin": ~}
+  "only:standart":
+    pins: {"Fast": ~, "Default": ~, "flash-next": ~, "derin": ~}
+  "only:Fast":
+    pins: {"standart": ~, "qwen4": ~, "ana": ~, "flash-next": ~, "derin": ~}
+  "only:standart+Fast":
     pins: {"flash-next": ~, "derin": ~}
   "only:flash-next":
-    pins: {"qwen4": ~, "ana": ~, "Default": ~}
+    pins: {"standart": ~, "qwen4": ~, "ana": ~, "Fast": ~, "Default": ~}
 ```
+
+Eski adları (`qwen4`, `Default`) gönderen istemciler, bu adlar llama-swap ayarında modelin `aliases` listesine
+yazılırsa çalışmaya devam eder.
 
 DeepSeek V4.1 Flash (`UD-IQ2_XXS`, 300 GB) belleğe sığmaz: Gufo uzmanları SSD'den, `gufo` bölümündeki
 `stream_cache_gb` boyutunda bir önbellekten akıtır (alan yoksa model listelenmez). Önbellek + 24 GB bellek

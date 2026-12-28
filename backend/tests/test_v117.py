@@ -27,7 +27,7 @@ class Fake:
         self.http = httpx.AsyncClient(transport=httpx.MockTransport(self.handle))
 
     async def proxies(self):
-        return {"qwen4": "http://192.0.2.1:10003"}
+        return {"standart": "http://192.0.2.1:10003"}
 
     def handle(self, request):
         self.paths.append(request.url.path)
@@ -45,10 +45,10 @@ class Fake:
         for k, v in kw.items():
             setattr(self, k, v)
         asyncio.run(usage.sample(self.http, NOW + t))
-        return usage._models.get("qwen4")
+        return usage._models.get("standart")
 
     def today(self):
-        return usage._days.get(usage._day(NOW), {}).get("qwen4")
+        return usage._days.get(usage._day(NOW), {}).get("standart")
 
 
 def test_speed_new_task_and_fallback(monkeypatch):
@@ -77,20 +77,20 @@ def test_counters_baseline_reset_and_timeout(monkeypatch):
     f.step(2, counters=(110, 1050), decoded=20)
     assert f.today() == {"prompt": 10, "uretilen": 50, "istek": 1, "yaklasik": False}
     f.step(4, fail_metrics=True, decoded=40)  # sayaç yanıt vermedi: slot artışı sayılmaz
-    assert f.today()["uretilen"] == 50 and not usage._models["qwen4"]["no_metrics"]
+    assert f.today()["uretilen"] == 50 and not usage._models["standart"]["no_metrics"]
     f.step(6, fail_metrics=False, counters=(5, 7))  # yeniden başlama
     assert f.today() == {"prompt": 15, "uretilen": 57, "istek": 1, "yaklasik": False}
 
 
 def test_prune_save_and_broken_file(tmp_path):
-    usage._add(NOW - 40 * 86400, "qwen4", uretilen=1)
-    usage._add(NOW, "qwen4", uretilen=2)
+    usage._add(NOW - 40 * 86400, "standart", uretilen=1)
+    usage._add(NOW, "standart", uretilen=2)
     usage.save(NOW)
     with open(usage.FILE, encoding="utf-8") as fh:
         assert list(json.load(fh)) == [usage._day(NOW)]
     usage.reset()
     usage.load(NOW)
-    assert usage._days[usage._day(NOW)]["qwen4"]["uretilen"] == 2
+    assert usage._days[usage._day(NOW)]["standart"]["uretilen"] == 2
     with open(usage.FILE, "w", encoding="utf-8") as fh:
         fh.write('{"x": [1')
     usage.load(NOW)
@@ -102,18 +102,18 @@ def test_api_shape(monkeypatch):
     f.step(-4, task=1, busy=True)
     f.step(-2, decoded=20)
     d = client.get("/api/usage", headers={"X-Lang": "en"}).json()
-    assert d["canli"] == [{"id": "qwen4", "ad": "Main model", "hiz": 10.0, "durum": "uretiyor", "yaklasik": True,
+    assert d["canli"] == [{"id": "standart", "ad": "Main model", "hiz": 10.0, "durum": "uretiyor", "yaklasik": True,
                            "en_yuksek": 10.0}]
-    assert d["seri"][-1]["h"] == {"qwen4": 10.0}
-    assert len(d["gunler"]) == 14 and d["gunler"][-1]["modeller"]["qwen4"]["uretilen"] == 20
-    assert d["adlar"] == {"qwen4": "Main model"}
+    assert d["seri"][-1]["h"] == {"standart": 10.0}
+    assert len(d["gunler"]) == 14 and d["gunler"][-1]["modeller"]["standart"]["uretilen"] == 20
+    assert d["adlar"] == {"standart": "Main model"}
 
 
 def test_swap_proxies_direct_and_failure(monkeypatch):
     async def running(method, path, **kw):
         assert (method, path) == ("GET", "/running")
         return httpx.Response(200, request=httpx.Request(method, "http://x"), json={"running": [
-            {"model": "qwen4", "state": "ready", "proxy": "http://192.0.2.1:10003/"},
+            {"model": "standart", "state": "ready", "proxy": "http://192.0.2.1:10003/"},
             {"model": "ocr", "state": "starting", "proxy": "http://192.0.2.1:10004"}]})
 
     async def down(method, path, **kw):
@@ -125,7 +125,7 @@ def test_swap_proxies_direct_and_failure(monkeypatch):
     urls = []
     f.http = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: urls.append(str(r.url)) or f.handle(r)))
     monkeypatch.setattr(farm, "_swap", running)
-    assert asyncio.run(farm._swap_proxies()) == {"qwen4": "http://192.0.2.1:10003"}
+    assert asyncio.run(farm._swap_proxies()) == {"standart": "http://192.0.2.1:10003"}
     f.step(0)
     monkeypatch.setattr(farm, "_swap", down)
     assert asyncio.run(farm._swap_proxies()) is None
@@ -136,14 +136,14 @@ def test_swap_proxies_direct_and_failure(monkeypatch):
 def test_slow_model_times_out_and_state_clears(monkeypatch):
     f = Fake(monkeypatch)
     f.step(0, task=1, busy=True)
-    assert usage._models["qwen4"]["durum"]
+    assert usage._models["standart"]["durum"]
 
     async def drip(r):
         await asyncio.sleep(5)
     f.http = httpx.AsyncClient(transport=httpx.MockTransport(drip))
     monkeypatch.setattr(usage, "TIMEOUT", 0.05)
     f.step(2)
-    assert usage._models["qwen4"]["hiz"] is None and usage._models["qwen4"]["durum"] is None
+    assert usage._models["standart"]["hiz"] is None and usage._models["standart"]["durum"] is None
 
 
 def test_reopened_model_counts_from_zero(monkeypatch):

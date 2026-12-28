@@ -2,6 +2,11 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.39 — 2026-12-28
+### Changed
+- Farm card ids renamed: `qwen4` is now `standart` and `Default` is now `Fast`. Rename the models in your llama-swap config (models, groups, `only:` profiles and their pins) and keep the old names under `aliases`, so clients that still send them keep working.
+- The built-in definitions point to Gufo 0.45.0.
+
 ## 1.0.38 — 2026-12-28
 ### Added
 - Model folders on the Farm page: browse to a folder (also on an external disk) and its models, including those in subfolders, are added to the model lists.
