@@ -4,9 +4,11 @@ Katalog (Gufo'nun yerleşik modelleri + Loom paketleri) günde bir yenilenir; di
 İkisi de arka planda çalışır, istekler yalnızca bellekteki MODELLER listesini okur."""
 import asyncio
 import hashlib
+import itertools
 import json
 import os
 import re
+import stat
 import threading
 import time
 
@@ -16,7 +18,7 @@ from fastapi import HTTPException
 
 from app.config import settings
 from app.i18n import L
-from app.services import memory, user_settings
+from app.services import memory, model_links, user_settings
 
 TARAMA = 30  # saniye
 KATALOG_OMRU = 24 * 3600
@@ -30,6 +32,7 @@ _AGIRLIK = (".gguf", ".safetensors")
 _PARCA = re.compile(r"^(.*)-(\d{5})-of-(\d{5})\.gguf$")
 
 MODELLER: list = []  # {"dosya": kimlik, "ad", "arg": [gufo argümanları], "dosyalar": [ağırlık yolları], "loom": bool}
+_onbellek: dict = {}  # eklenen klasör -> (sonraki tarama zamanı, {yol: boyut})
 
 
 # --- Katalog ---
@@ -156,6 +159,8 @@ def _boyut(yol: str):
     """Tam inmiş ağırlık dosyasının boyutu; yarım (seyrek, sonu boş, hâlâ yazılan) ya da başlığı bozuk dosyada None."""
     try:
         st = os.stat(yol)
+        if not stat.S_ISREG(st.st_mode):  # FIFO vb. açılırsa tarama takılır
+            return None
         if st.st_blocks * 512 < st.st_size * 0.99 or 0 <= time.time() - st.st_mtime < TARAMA:
             return None
         with open(yol, "rb") as f:
@@ -177,26 +182,53 @@ def _parcalar(yol: str) -> list:
     return [os.path.join(d, f"{m[1]}-{i:05d}-of-{m[3]}.gguf") for i in range(1, int(m[3]) + 1)] if m else [yol]
 
 
+def _gez(kok: str, gorulen: set, eklenen: bool = False) -> dict:
+    """Klasördeki tam inmiş ağırlıklar: {yol: boyut}. Eklenen klasörde model_links'teki korumalar geçerli."""
+    sonuc, panel, ust = {}, os.path.realpath(settings.MODELS_DIR), os.path.realpath(kok)
+    for d, dirs, adlar in os.walk(os.path.abspath(os.path.expanduser(kok)), followlinks=True):
+        real = os.path.realpath(d)
+        if real in gorulen or (eklenen and real == panel):  # panelin klasörü ayrıca, en sonda gezilir
+            dirs[:] = []
+            continue
+        gorulen.add(real)
+        if eklenen:
+            dirs[:] = [x for x in dirs if not x.startswith(".") and x not in model_links._ATLA
+                       and not model_links._kacak(os.path.join(d, x), ust)]
+        sonuc.update({os.path.join(d, a): b for a in sorted(adlar)
+                      if a.endswith(_AGIRLIK) and os.path.join(d, a).isprintable() and (b := _boyut(os.path.join(d, a)))})
+    return sonuc
+
+
+def _eklenenler():
+    """Farm'da eklenen klasörler. Taraması uzun süren seyrek gezilir; arada önbellekten, silinenler düşülerek."""
+    klasorler = [k for k in model_links.folders() if os.path.isdir(k)]
+    for k in set(_onbellek) - set(klasorler):  # listeden çıkan ya da diski sökülen: dönünce hemen taranır
+        _onbellek.pop(k, None)
+    for k in klasorler:
+        sonraki, sonuc = _onbellek.get(k, (0, {}))
+        bas = time.monotonic()
+        if bas >= sonraki:
+            sonuc = _gez(k, set(), True)
+            son = time.monotonic()
+            _onbellek[k] = (son + max(TARAMA, 20 * (son - bas)), sonuc)
+        yield {yol: b for yol, b in sonuc.items() if os.path.isfile(yol)}
+
+
 def tara(cfg: dict) -> tuple:
     """({(ad, boyut): yol}, {toplam bayt: [parça yolları]}). Aynı dosyanın kopyaları ve kısayolları teke iner:
     önce bulunan kalır. MODELS_DIR sonda: oradaki kısayolların yanında başka modellerin dosyaları durur."""
     dosyalar, modeller, gorulen = {}, {}, set()
-    for kok in [*settings.MODEL_SOURCE_DIRS.split(":"), *cfg["dirs"], depo(), settings.MODELS_DIR]:
-        if not kok:
-            continue
-        for d, dirs, adlar in os.walk(os.path.abspath(os.path.expanduser(kok)), followlinks=True):
-            real = os.path.realpath(d)
-            if real in gorulen:
-                dirs[:] = []
-                continue
-            gorulen.add(real)
-            boyut = {os.path.join(d, a): b for a in sorted(adlar)
-                     if a.endswith(_AGIRLIK) and os.path.join(d, a).isprintable() and (b := _boyut(os.path.join(d, a)))}
-            for yol, b in boyut.items():
-                dosyalar.setdefault((os.path.basename(yol), b), yol)
-                parcalar = _parcalar(yol)
-                if yol.endswith(".gguf") and yol == parcalar[0] and all(p in boyut for p in parcalar):
-                    modeller.setdefault(sum(boyut[p] for p in parcalar), parcalar)
+
+    def yerlesik(*kokler):
+        return (_gez(k, gorulen) for k in kokler if k)
+
+    for boyut in itertools.chain(yerlesik(*settings.MODEL_SOURCE_DIRS.split(":"), *cfg["dirs"]),
+                                 _eklenenler(), yerlesik(depo(), settings.MODELS_DIR)):
+        for yol, b in boyut.items():
+            dosyalar.setdefault((os.path.basename(yol), b), yol)
+            parcalar = _parcalar(yol)
+            if yol.endswith(".gguf") and yol == parcalar[0] and all(p in boyut for p in parcalar):
+                modeller.setdefault(sum(boyut[p] for p in parcalar), parcalar)
     return dosyalar, modeller
 
 
@@ -214,11 +246,11 @@ def listele(cfg: dict) -> list:
             kullanilan.update(ana)
             liste.append({"dosya": dosya, "ad": ad, "arg": arg, "dosyalar": yollar, "loom": loom})
 
-    onbellek = cfg.get("stream_cache_gb")
+    onbellek, gizli = cfg.get("stream_cache_gb"), model_links._hidden()
     for m in katalog["yerlesik"]:
         if m.get("akis") and not onbellek:
             continue
-        if yol := modeller.get(m["bayt"]):
+        if (yol := modeller.get(m["bayt"])) and os.path.basename(yol[0]) not in gizli:  # panelden silinen
             taslak = modeller.get(m["taslak"], [])
             dspark = modeller.get(m.get("dspark"), []) if m.get("akis") else []
             ad = os.path.basename(yol[0])

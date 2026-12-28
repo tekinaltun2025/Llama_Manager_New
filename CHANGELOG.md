@@ -2,6 +2,14 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.40 — 2026-12-28
+### Changed
+- The Fast (Gufo) model list now scans the model folders added on the Farm page directly, so a model there is listed with its draft (speed-up) file, and Loom packages in those folders are found. Large folders are scanned less often; a folder that is gone (unplugged disk) is skipped without an error.
+- A model deleted from the panel is no longer offered in the Fast list.
+
+### Fixed
+- A special file (such as a FIFO) named `*.gguf` no longer blocks the Fast list scan.
+
 ## 1.0.39 — 2026-12-28
 ### Changed
 - Farm card ids renamed: `qwen4` is now `standart` and `Default` is now `Fast`. Rename the models in your llama-swap config (models, groups, `only:` profiles and their pins) and keep the old names under `aliases`, so clients that still send them keep working.
