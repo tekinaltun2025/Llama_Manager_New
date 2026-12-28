@@ -33,9 +33,9 @@ function Stat({ label, value, unit = '' }) {
 }
 
 const statusStyle = {
-  running: 'text-amber-400',
-  done: 'text-emerald-400',
-  failed: 'text-red-400',
+  running: 'text-warning',
+  done: 'text-success',
+  failed: 'text-danger',
   cancelled: 'text-muted-foreground',
 };
 
@@ -61,7 +61,7 @@ function JobLog({ job }) {
       </div>
       <pre
         ref={ref}
-        className="max-h-72 overflow-auto rounded-lg bg-black/40 p-3 text-[11px] leading-relaxed font-mono whitespace-pre-wrap text-foreground/90"
+        className="max-h-72 overflow-auto rounded-lg bg-log-inset p-3 text-[11px] leading-relaxed font-mono whitespace-pre-wrap text-foreground/90"
       >
 {lines.length ? lines.join('\n') : t('st.waitOutput')}
       </pre>
@@ -424,7 +424,7 @@ export default function Studio() {
       {benchRows.length > 0 && (
         <Card>
           <h2 className="font-medium mb-3 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" /> {t('st.results')}
+            <CheckCircle2 className="w-4 h-4 text-success" /> {t('st.results')}
             {benchMeta.model_type && (
               <span className="ml-2 text-xs font-normal text-muted-foreground font-mono">
                 {benchMeta.model_type} · {benchMeta.backends} · {benchMeta.build_number}

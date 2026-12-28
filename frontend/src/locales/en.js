@@ -345,4 +345,10 @@ export default {
   "home.col.requests": "Requests",
   "farm.confirmEvict": "Starting {name} will stop: {list}. Continue?",
   "settings.hidden.gone": "{name}: the file no longer exists, so it cannot be listed again.",
+  "settings.design.title": "Design",
+  "settings.design.hint": "Applies right away, only in this browser. No need to save.",
+  "settings.design.classic": "Classic",
+  "settings.design.daylight": "Daylight",
+  "settings.design.control": "Control room",
+  "settings.design.glass": "Glass",
 };

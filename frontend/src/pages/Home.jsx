@@ -10,7 +10,7 @@ import ApiAddresses from '@/components/ApiAddresses';
 import MemoryBar from '@/components/MemoryBar';
 import { SpeedChart, DailyChart, num } from '@/components/UsageCharts';
 
-const DURUM = { uretiyor: 'bg-emerald-500/15 text-emerald-400', okuyor: 'bg-amber-500/15 text-amber-400' };
+const DURUM = { uretiyor: 'bg-success-strong/15 text-success', okuyor: 'bg-warning-strong/15 text-warning' };
 const CARD = 'rounded-xl border border-border bg-card p-4 sm:p-5';
 
 function Tile({ label, value, fill, hint }) {
@@ -34,7 +34,7 @@ function Resources() {
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t('home.resources')}</h2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
+      <div className="tiles grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
         <Tile label="CPU" value={show(hw.cpu_percent, '%')} fill={hw.cpu_percent} />
         <Tile label="GPU" value={show(hw.gpu_util, '%')} fill={hw.gpu_util} hint={hw.gpu_name} />
         <Tile label={t('home.gpuTemp')} value={show(hw.gpu_temp, '°C')} fill={hw.gpu_temp} />
@@ -120,7 +120,7 @@ function LoadedModels({ farm, usage }) {
                   <Stat label={t('home.tpsPeak')}>{m?.en_yuksek ? num(m.en_yuksek, lang) : '–'}</Stat>
                   <Stat label={t('home.state')}>
                     {r.loading || m?.durum ? (
-                      <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${r.loading ? DURUM.okuyor : DURUM[m.durum] || 'bg-secondary text-muted-foreground'}`}>
+                      <span className={`inline-block rounded-pill px-2 py-0.5 text-xs ${r.loading ? DURUM.okuyor : DURUM[m.durum] || 'bg-secondary text-muted-foreground'}`}>
                         {t(r.loading ? 'farm.state.yukleniyor' : `home.state.${m.durum}`)}
                       </span>
                     ) : '–'}
@@ -146,7 +146,7 @@ function Charts({ usage }) {
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t('home.usage')}</h2>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="tiles grid grid-cols-3 gap-3">
         {[
           ['home.tokensToday', `${approx}${sum('uretilen')}`],
           ['home.promptToday', `${approx}${sum('prompt')}`],
@@ -162,13 +162,15 @@ function Charts({ usage }) {
         {t('home.requestsNote')}
         {anyApprox && ` ${t('home.approxNote')}`}
       </p>
-      <div className={`${CARD} space-y-2`}>
-        <h3 className="text-sm font-medium">{t('home.speedChart')}</h3>
-        <SpeedChart series={usage.seri} now={usage.simdi} names={usage.adlar} />
-      </div>
-      <div className={`${CARD} space-y-2`}>
-        <h3 className="text-sm font-medium">{t('home.dailyChart')}</h3>
-        <DailyChart days={usage.gunler} names={usage.adlar} />
+      <div className="charts space-y-3">
+        <div className={`${CARD} space-y-2`}>
+          <h3 className="text-sm font-medium">{t('home.speedChart')}</h3>
+          <SpeedChart series={usage.seri} now={usage.simdi} names={usage.adlar} />
+        </div>
+        <div className={`${CARD} space-y-2`}>
+          <h3 className="text-sm font-medium">{t('home.dailyChart')}</h3>
+          <DailyChart days={usage.gunler} names={usage.adlar} />
+        </div>
       </div>
     </section>
   );
@@ -189,7 +191,7 @@ export default function Home() {
   usePoll(poll('usage', usageApi.get, setUsage), 2000);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="home mx-auto max-w-5xl space-y-6">
       <h1 className="text-2xl font-bold">{t('home.title')}</h1>
       {(failed.farm || failed.usage) && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{t('home.err')}</div>

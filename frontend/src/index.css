@@ -3,7 +3,8 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  :root,
+  [data-theme='classic'] {
     --background: 222.2 84% 4.9%;
     --foreground: 210 40% 98%;
     --card: 222.2 84% 4.9%;
@@ -20,6 +21,42 @@
     --input: 217.2 32.6% 17.5%;
     --ring: 224.3 76.3% 48%;
     --radius: 0.5rem;
+    --radius-base: 0.25rem;
+    --radius-xl: 0.75rem;
+    --radius-2xl: 1rem;
+    --radius-pill: 9999px;
+
+    --success: 52 211 153;
+    --success-strong: 16 185 129;
+    --warning: 251 191 36;
+    --warning-strong: 245 158 11;
+    --danger: 248 113 113;
+    --danger-strong: 239 68 68;
+    --info: 56 189 248;
+    --info-strong: 14 165 233;
+    --alt: 232 121 249;
+    --alt-strong: 217 70 239;
+    --live: 74 222 128;
+    --caution: 250 204 21;
+
+    --log: 11 13 16;
+    --log-foreground: 212 212 212;
+    --log-muted: 115 115 115;
+    --log-inset: rgb(0 0 0 / 0.4);
+    --field: 255 255 255;
+    --field-foreground: 0 0 0;
+    --field-placeholder: 107 114 128;
+
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-system: #7dd3fc;
+    --series-stt: #94a3b8;
+    --series-tts: #cbd5e1;
   }
 }
 

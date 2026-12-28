@@ -1,0 +1,575 @@
+/* Seçilebilir tasarımlar. Klasik'in değerleri index.css'te; buradaki hiçbir kural ona dokunmaz.
+   [data-theme] belirteçleri verir (Ayarlar'daki önizlemeler de kullanır), html[data-theme] yerleşimi değiştirir. */
+
+/* ---------- Gün ışığı ---------- */
+[data-theme='daylight'] {
+  --background: 204 26% 94%;
+  --foreground: 205 38% 14%;
+  --card: 200 33% 99%;
+  --card-foreground: 205 38% 14%;
+  --primary: 184 88% 21%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 203 22% 90%;
+  --secondary-foreground: 205 38% 14%;
+  --muted: 203 22% 92%;
+  --muted-foreground: 205 18% 33%;
+  --accent: 188 30% 90%;
+  --accent-foreground: 205 38% 14%;
+  --destructive: 3 72% 39%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 203 18% 82%;
+  --input: 0 0% 100%;
+  --ring: 184 88% 21%;
+  --radius: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.75rem;
+
+  --success: 17 96 56;
+  --success-strong: 22 140 82;
+  --warning: 128 70 0;
+  --warning-strong: 140 78 0;
+  --danger: 168 32 26;
+  --danger-strong: 168 32 26;
+  --info: 7 82 122;
+  --info-strong: 3 105 161;
+  --alt: 124 45 18;
+  --alt-strong: 194 65 12;
+  --live: 17 96 56;
+  --caution: 128 70 0;
+
+  --log: 226 234 238;
+  --log-foreground: 36 52 62;
+  --log-muted: 78 94 104;
+  --log-inset: rgb(226 234 238);
+  --field-foreground: 22 37 48;
+  --field-placeholder: 92 106 116;
+
+  --series-1: #1f6fcc;
+  --series-2: #c9500f;
+  --series-3: #00806a;
+  --series-4: #9a6700;
+  --series-5: #c2356e;
+  --series-6: #0a7d1c;
+  --series-7: #6a4ce2;
+  --series-system: #4a6472;
+  --series-stt: #64748b;
+  --series-tts: #475569;
+}
+
+/* ---------- Kontrol odası ---------- */
+[data-theme='control'] {
+  --background: 30 7% 15%;
+  --foreground: 40 25% 93%;
+  --card: 30 7% 20%;
+  --card-foreground: 40 25% 93%;
+  --primary: 38 95% 56%;
+  --primary-foreground: 30 45% 9%;
+  --secondary: 30 7% 27%;
+  --secondary-foreground: 40 25% 93%;
+  --muted: 30 7% 24%;
+  --muted-foreground: 37 14% 75%;
+  --accent: 30 7% 27%;
+  --accent-foreground: 40 25% 93%;
+  --destructive: 9 95% 78%;
+  --destructive-foreground: 30 45% 9%;
+  --border: 32 7% 33%;
+  --input: 30 8% 13%;
+  --ring: 38 95% 56%;
+  --radius: 0.25rem;
+  --radius-base: 0.125rem;
+  --radius-xl: 0.25rem;
+  --radius-2xl: 0.375rem;
+  --radius-pill: 0.1875rem;
+
+  --success: 146 217 144;
+  --success-strong: 98 180 104;
+  --warning: 255 182 130;
+  --warning-strong: 240 150 92;
+  --danger: 255 152 136;
+  --danger-strong: 255 138 120;
+  --info: 142 200 234;
+  --info-strong: 90 160 204;
+  --alt: 214 190 240;
+  --alt-strong: 170 140 206;
+  --live: 146 217 144;
+  --caution: 244 208 96;
+
+  --log: 28 26 23;
+  --log-foreground: 226 220 210;
+  --log-muted: 164 156 145;
+  --log-inset: rgb(28 26 23);
+  --field: 36 33 30;
+  --field-foreground: 240 236 230;
+  --field-placeholder: 176 168 156;
+
+  --series-1: #5b9bd8;
+  --series-2: #e8703a;
+  --series-3: #1fb39a;
+  --series-4: #c9941a;
+  --series-5: #d9648f;
+  --series-6: #5fae3f;
+  --series-7: #a58ae0;
+  --series-system: #cfc6b8;
+  --series-stt: #a39a8c;
+  --series-tts: #d9d2c6;
+}
+
+/* ---------- Cam ---------- */
+[data-theme='glass'] {
+  --background: 213 60% 17%;
+  --foreground: 208 60% 97%;
+  --card: 212 52% 24%;
+  --card-foreground: 208 60% 97%;
+  --primary: 199 95% 68%;
+  --primary-foreground: 214 75% 11%;
+  --secondary: 210 46% 33%;
+  --secondary-foreground: 208 60% 97%;
+  --muted: 211 48% 28%;
+  --muted-foreground: 207 52% 84%;
+  --accent: 210 46% 33%;
+  --accent-foreground: 208 60% 97%;
+  --destructive: 12 100% 88%;
+  --destructive-foreground: 214 75% 11%;
+  --border: 209 42% 42%;
+  --input: 214 60% 14%;
+  --ring: 199 95% 68%;
+  --radius: 0.75rem;
+  --radius-base: 0.375rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
+
+  --success: 184 250 222;
+  --success-strong: 45 200 145;
+  --warning: 255 214 120;
+  --warning-strong: 250 196 84;
+  --danger: 255 176 160;
+  --danger-strong: 255 164 146;
+  --info: 150 216 255;
+  --info-strong: 56 170 240;
+  --alt: 150 240 228;
+  --alt-strong: 45 190 178;
+  --live: 134 239 190;
+  --caution: 255 214 120;
+
+  --log: 11 30 56;
+  --log-foreground: 218 232 246;
+  --log-muted: 150 176 204;
+  --log-inset: rgb(8 24 48 / 0.6);
+  --field: 14 34 62;
+  --field-foreground: 240 247 255;
+  --field-placeholder: 160 186 212;
+
+  --series-1: #4a9aff;
+  --series-2: #ec7832;
+  --series-3: #12b08a;
+  --series-4: #c6941a;
+  --series-5: #d9584a;
+  --series-6: #20a9cf;
+  --series-7: #7cae2a;
+  --series-system: #a9d8ff;
+  --series-stt: #9fb6cf;
+  --series-tts: #d3e2f1;
+}
+
+/* ---------- Üçünde ortak ---------- */
+html:not([data-theme='classic']) {
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+}
+html[data-theme='daylight'] {
+  color-scheme: light;
+}
+html:not([data-theme='classic']) .uppercase {
+  text-transform: none;
+  letter-spacing: 0;
+}
+html:not([data-theme='classic']) .tagline {
+  display: none;
+}
+/* Saydamlaştırılmış yazılar okunur kalsın */
+html:not([data-theme='classic']) :is(.text-muted-foreground\/70, .text-muted-foreground\/80) {
+  color: hsl(var(--muted-foreground));
+}
+html:not([data-theme='classic']) .opacity-60 {
+  opacity: 0.85;
+}
+html:not([data-theme='classic']) ::placeholder {
+  color: hsl(var(--muted-foreground));
+}
+html:not([data-theme='classic']) option {
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+html:not([data-theme='classic']) :is(a, button, summary, select, input[type='checkbox'], input[type='radio']):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* Karartma, sayfa aralığından pay alıp üstte şerit bırakmasın */
+html:not([data-theme='classic']) .fixed.inset-0 {
+  margin: 0;
+}
+/* Kapalı telefon menüsünün çarpısı, menü düğmesinin üstünde görünmesin */
+html:not([data-theme='classic']) .fixed.pointer-events-none button {
+  visibility: hidden;
+}
+/* Bağlan penceresi düğmelerin altında açılır, dar kartta düğmeye değil karta yaslanır */
+html:is([data-theme='control'], [data-theme='glass']) .farm-card {
+  position: relative;
+}
+html:is([data-theme='control'], [data-theme='glass']) .farm-foot .relative {
+  position: static;
+}
+html:is([data-theme='control'], [data-theme='glass']) .farm-foot .w-96 {
+  inset-inline: 0.75rem;
+  width: auto;
+  max-width: none;
+}
+@media (max-width: 767px) {
+  html[data-theme='daylight'] .farm-card {
+    position: relative;
+  }
+  html[data-theme='daylight'] .farm-foot .relative {
+    position: static;
+  }
+  html[data-theme='daylight'] .farm-foot .w-96 {
+    inset-inline: 0.75rem;
+    width: auto;
+    max-width: none;
+  }
+}
+/* Gelişmiş başlatma satırı: uzun model adı kısalır, pencere satırın altında ve içinde kalır */
+html:not([data-theme='classic']) .proc-row {
+  position: relative;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+html:not([data-theme='classic']) .proc-row > :first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+html:not([data-theme='classic']) .proc-row .relative {
+  position: static;
+}
+html:not([data-theme='classic']) .proc-row .w-96 {
+  top: 100%;
+  right: 0.75rem;
+  max-width: calc(100% - 1.5rem);
+  margin-top: 0.25rem;
+}
+
+/* Telefonda üst çubuk: önce göstergeler sıkışır, dil ve çıkış düğmeleri hep görünür */
+@media (max-width: 639px) {
+  html:not([data-theme='classic']) .head > button {
+    padding-inline: 0.5rem;
+  }
+  html:not([data-theme='classic']) .head > div:last-child > :first-child {
+    min-width: 0;
+    gap: 0.375rem;
+    overflow: hidden;
+    font-size: 0.6875rem;
+  }
+  html:not([data-theme='classic']) .head > div:last-child > :first-child > .border-l {
+    display: none;
+  }
+  html:not([data-theme='classic']) .head > div:last-child > :last-child {
+    flex-shrink: 0;
+  }
+  html:not([data-theme='classic']) .head > div:last-child > :last-child > button {
+    padding-inline: 0.5rem;
+  }
+}
+
+/* ---------- Gün ışığı: üst sekmeler, satır düzeni ---------- */
+html[data-theme='daylight'] {
+  --chrome: 8.35rem;
+  font-family: 'Noto Sans', ui-sans-serif, system-ui, sans-serif;
+}
+html[data-theme='daylight'] .font-mono {
+  font-family: 'Noto Sans Mono', 'Ubuntu Mono', ui-monospace, monospace;
+}
+html[data-theme='daylight'] main :is(h1, h2:not(.text-sm)) {
+  font-family: 'Noto Serif', ui-serif, serif;
+  font-weight: 600;
+}
+html[data-theme='daylight'] .head {
+  height: 3rem;
+  border-bottom-color: transparent;
+  box-shadow: none;
+}
+html[data-theme='daylight'] :is(input, select, textarea) {
+  border-color: hsl(203 14% 56%);
+}
+html[data-theme='daylight'] :is(.farm, .home) {
+  max-width: none;
+  padding: 0;
+}
+/* Göstergeler tek şeritte, aralarında çizgi */
+html[data-theme='daylight'] .tiles {
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-xl);
+  background: hsl(var(--border));
+}
+html[data-theme='daylight'] .tiles > * {
+  border: 0;
+  border-radius: 0;
+}
+@media (max-width: 639px) {
+  html[data-theme='daylight'] .tiles.grid-cols-2 > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+html[data-theme='daylight'] .farm-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-xl);
+  background: hsl(var(--card));
+}
+html[data-theme='daylight'] .farm-card {
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: none;
+}
+html[data-theme='daylight'] .farm-card:last-child {
+  border-bottom: 0;
+}
+@media (min-width: 1024px) {
+  html[data-theme='daylight'] {
+    --chrome: 11.2rem;
+  }
+  html[data-theme='daylight'] .farm-list {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.2fr) auto auto auto auto;
+    column-gap: 1.25rem;
+  }
+  html[data-theme='daylight'] .farm-card {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    row-gap: 0.5rem;
+    padding: 0.5rem 1rem;
+  }
+  html[data-theme='daylight'] .farm-list .farm-card > * {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  html[data-theme='daylight'] .farm-card :is(.farm-head, .farm-foot) {
+    display: contents;
+  }
+  html[data-theme='daylight'] .farm-head > div,
+  html[data-theme='daylight'] .farm-head > span,
+  html[data-theme='daylight'] .farm-list .farm-card > :is(.farm-model, .farm-auto),
+  html[data-theme='daylight'] .farm-foot > * {
+    grid-row: 1;
+  }
+  html[data-theme='daylight'] .farm-head > div {
+    grid-column: 1;
+  }
+  html[data-theme='daylight'] .farm-list .farm-card > .farm-model {
+    grid-column: 2;
+  }
+  html[data-theme='daylight'] .farm-list .farm-card > .farm-auto {
+    grid-column: 3;
+  }
+  html[data-theme='daylight'] .farm-foot > span {
+    grid-column: 4;
+    text-align: right;
+  }
+  html[data-theme='daylight'] .farm-head > span {
+    grid-column: 5;
+    justify-self: start;
+  }
+  html[data-theme='daylight'] .farm-foot > div {
+    grid-column: 6;
+    justify-self: end;
+  }
+}
+
+/* ---------- Kontrol odası: simge şeridi, sık ızgara, büyük bellek göstergesi ---------- */
+html[data-theme='control'] {
+  --chrome: 7.4rem;
+  font-family: 'Ubuntu Sans', Ubuntu, ui-sans-serif, system-ui, sans-serif;
+}
+html[data-theme='control'] .font-mono {
+  font-family: 'Ubuntu Sans Mono', 'Ubuntu Mono', ui-monospace, monospace;
+}
+html[data-theme='control'] .head {
+  height: 3rem;
+  box-shadow: none;
+}
+html[data-theme='control'] .page {
+  max-width: 110rem;
+  padding: 1rem;
+}
+html[data-theme='control'] :is(.farm, .home) {
+  max-width: none;
+  padding: 0;
+}
+html[data-theme='control'] :is(.farm, .home) > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1rem;
+}
+/* Bellek göstergesi sayfanın en üstünde: belleğin dolması her kararın sınırı */
+html[data-theme='control'] .home {
+  display: flex;
+  flex-direction: column;
+}
+html[data-theme='control'] .home > :is(h1, .bg-destructive\/10, .memory) {
+  order: -1;
+}
+html[data-theme='control'] .memory {
+  padding: 1rem;
+}
+html[data-theme='control'] .memory-line {
+  font-family: inherit;
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+html[data-theme='control'] .memory-track {
+  position: relative;
+  height: 4rem;
+  background: hsl(var(--input));
+}
+/* Her %10'da bir ölçek çizgisi */
+html[data-theme='control'] .memory-track::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.75rem;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), hsl(var(--card)) calc(10% - 2px) 10%);
+  clip-path: inset(0 3px 0 0);
+}
+html[data-theme='control'] .farm-list {
+  gap: 0.75rem;
+}
+html[data-theme='control'] .farm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.75rem;
+}
+html[data-theme='control'] .farm-list .farm-card > * {
+  margin: 0;
+}
+html[data-theme='control'] .farm-foot {
+  margin-top: auto;
+}
+html[data-theme='control'] .farm-card[data-state='acik'] {
+  border-color: hsl(var(--primary) / 0.7);
+}
+@media (min-width: 1280px) {
+  html[data-theme='control'] .farm-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  html[data-theme='control'] .charts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  html[data-theme='control'] .charts > :not([hidden]) {
+    margin: 0;
+  }
+}
+
+/* ---------- Cam: derin mavi ortam, yüzen katmanlar ---------- */
+html[data-theme='glass'] {
+  --chrome: 10.4rem;
+  --panel: linear-gradient(180deg, hsl(208 58% 42% / 0.5), hsl(212 58% 28% / 0.5));
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.22);
+  font-family: Ubuntu, 'Ubuntu Sans', ui-sans-serif, system-ui, sans-serif;
+}
+html[data-theme='glass'] .font-mono {
+  font-family: 'Ubuntu Mono', 'Ubuntu Sans Mono', ui-monospace, monospace;
+}
+html[data-theme='glass'] .tiles .text-2xl {
+  font-size: 1.3rem;
+}
+html[data-theme='glass'] .app {
+  background:
+    radial-gradient(60rem 40rem at 88% -8%, hsl(203 78% 40% / 0.75), transparent 70%),
+    radial-gradient(48rem 40rem at 8% 104%, hsl(198 80% 32% / 0.7), transparent 70%),
+    hsl(var(--background));
+}
+html[data-theme='glass'] :is(.bg-card, .bg-card\/50) {
+  border-color: rgb(190 222 255 / 0.2);
+  background: var(--panel);
+  box-shadow: var(--edge), 0 10px 30px -12px rgb(3 14 32 / 0.6);
+}
+/* İçeriğin üstünde duran katmanlar arkasını bulanıklaştırır */
+html[data-theme='glass'] :is(.head, .side, .bg-log, .bg-card.shadow-lg, .fixed .bg-card) {
+  background: hsl(212 58% 22% / 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  backdrop-filter: blur(20px) saturate(1.3);
+  box-shadow: var(--edge), 0 18px 48px -12px rgb(3 14 32 / 0.75);
+}
+html[data-theme='glass'] :is(.bg-card.shadow-lg, .fixed .bg-card) {
+  background: hsl(212 58% 20% / 0.92);
+}
+html[data-theme='glass'] .side {
+  width: 15rem;
+  margin: 0.75rem 0 0.75rem 0.75rem;
+  border: 1px solid rgb(190 222 255 / 0.2);
+  border-radius: 1.5rem;
+}
+/* İçerik üst çubuğun altından kayar */
+html[data-theme='glass'] div:has(> .head) {
+  position: relative;
+}
+html[data-theme='glass'] .head {
+  position: absolute;
+  inset: 0.75rem 0.75rem auto;
+  height: 3.5rem;
+  overflow: hidden;
+  border: 1px solid rgb(190 222 255 / 0.2);
+  border-radius: 1.25rem;
+}
+@media (max-width: 639px) {
+  html[data-theme='glass'] .head {
+    inset-inline: 0.5rem;
+  }
+}
+html[data-theme='glass'] .page {
+  padding: 5.5rem 0.75rem 1rem;
+}
+/* Klavyeyle gezilen öğe üst çubuğun altında kalmasın */
+html[data-theme='glass'] main {
+  scroll-padding-top: 5.25rem;
+}
+html[data-theme='glass'] .bg-log {
+  margin: 0 0.75rem 0.75rem;
+  border: 1px solid rgb(190 222 255 / 0.2);
+  border-radius: 1rem;
+}
+html[data-theme='glass'] :is(.farm, .home) {
+  max-width: none;
+  padding: 0;
+}
+html[data-theme='glass'] .farm-list {
+  gap: 1rem;
+}
+/* Derinlik durumu gösterir: çalışan kart öne çıkar, kapalı kart geride kalır */
+html[data-theme='glass'] .farm-card[data-state='kapali'] {
+  border-color: rgb(190 222 255 / 0.14);
+  background: hsl(212 58% 24% / 0.45);
+  box-shadow: none;
+}
+html[data-theme='glass'] .farm-card[data-state='acik'] {
+  border-color: rgb(190 222 255 / 0.45);
+  background: linear-gradient(180deg, hsl(205 62% 46% / 0.62), hsl(210 60% 32% / 0.62));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 22px 44px -16px rgb(3 14 32 / 0.85);
+}
+/* Tarayıcının gri kutusu mavi zeminde kahverengi görünüyor */
+html[data-theme='glass'] :is(input[type='checkbox'], input[type='radio']):not(:checked) {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border: 1px solid hsl(207 52% 70%);
+  border-radius: 3px;
+  background: hsl(var(--input));
+}
+html[data-theme='glass'] input[type='radio']:not(:checked) {
+  border-radius: 9999px;
+}

@@ -345,4 +345,10 @@ export default {
   "home.col.requests": "İstek",
   "farm.confirmEvict": "{name} açılınca şunlar kapanır: {list}. Devam edilsin mi?",
   "settings.hidden.gone": "{name}: dosya artık yok, listede yeniden görünemez.",
+  "settings.design.title": "Tasarım",
+  "settings.design.hint": "Hemen uygulanır, yalnızca bu tarayıcıda geçerlidir. Kaydetmek gerekmez.",
+  "settings.design.classic": "Klasik",
+  "settings.design.daylight": "Gün ışığı",
+  "settings.design.control": "Kontrol odası",
+  "settings.design.glass": "Cam",
 };

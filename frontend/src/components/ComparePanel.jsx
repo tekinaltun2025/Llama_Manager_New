@@ -76,7 +76,7 @@ function Side({ title, model, setModel, models, output, stats, accent }) {
         </div>
       )}
       {stats?.is_reasoning && (
-        <div className="mt-2 text-[11px] text-amber-500 flex items-center gap-1">
+        <div className="mt-2 text-[11px] text-warning-strong flex items-center gap-1">
           <AlertTriangle className="h-3 w-3" /> {t('arena.reasoning')}
         </div>
       )}
@@ -265,10 +265,10 @@ export default function ComparePanel() {
           </div>
         </div>
         {modelA && modelB && modelA === modelB && (
-          <div className="text-xs text-amber-500">{t('arena.sameModel')}</div>
+          <div className="text-xs text-warning-strong">{t('arena.sameModel')}</div>
         )}
         {error && (
-          <div className="text-xs text-red-500 flex items-center gap-1">
+          <div className="text-xs text-danger-strong flex items-center gap-1">
             <AlertTriangle className="h-3 w-3" /> {String(error)}
           </div>
         )}
@@ -279,13 +279,13 @@ export default function ComparePanel() {
           title={t('arena.sideA')}
           model={modelA} setModel={setModelA} models={models}
           output={result?.a?.output} stats={result?.a}
-          accent="bg-sky-500/15 text-sky-400"
+          accent="bg-info-strong/15 text-info"
         />
         <Side
           title={t('arena.sideB')}
           model={modelB} setModel={setModelB} models={models}
           output={result?.b?.output} stats={result?.b}
-          accent="bg-fuchsia-500/15 text-fuchsia-400"
+          accent="bg-alt-strong/15 text-alt"
         />
       </div>
 

@@ -46,7 +46,7 @@ function App() {
 
   if (!auth) return null;
   if (auth.connecting)
-    return <div className="h-screen flex items-center justify-center bg-background text-muted-foreground">{t('auth.connecting')}</div>;
+    return <div className="app h-screen flex items-center justify-center bg-background text-muted-foreground">{t('auth.connecting')}</div>;
   if (auth.required && !auth.authenticated) return <Login onDone={check} error={auth.error} />;
 
   const logout = () => authApi.logout().finally(check);

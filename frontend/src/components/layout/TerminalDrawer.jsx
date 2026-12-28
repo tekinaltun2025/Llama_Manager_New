@@ -5,11 +5,11 @@ import { useT } from '@/lib/i18n';
 
 function lineClass(line) {
   const l = line.toLowerCase();
-  if (l.includes('error') || l.includes('failed') || l.includes('err ')) return 'text-red-400';
-  if (l.includes('warn')) return 'text-yellow-400';
-  if (l.startsWith('info') || l.includes(' info ')) return 'text-sky-400';
-  if (l.includes('load') || l.includes('model')) return 'text-emerald-400';
-  return 'text-neutral-300';
+  if (l.includes('error') || l.includes('failed') || l.includes('err ')) return 'text-danger';
+  if (l.includes('warn')) return 'text-caution';
+  if (l.startsWith('info') || l.includes(' info ')) return 'text-info';
+  if (l.includes('load') || l.includes('model')) return 'text-success';
+  return 'text-log-foreground';
 }
 
 export default function TerminalDrawer() {
@@ -97,7 +97,7 @@ export default function TerminalDrawer() {
   };
 
   return (
-    <div className="flex-shrink-0 border-t border-border bg-[#0b0d10]">
+    <div className="flex-shrink-0 border-t border-border bg-log">
       {/* Header */}
       <div className="flex items-center gap-3 px-3 h-9 text-xs">
         <button
@@ -128,7 +128,7 @@ export default function TerminalDrawer() {
             <span className="flex items-center gap-1 text-muted-foreground">
               <span
                 className={`inline-block h-2 w-2 rounded-full ${
-                  connected ? 'bg-emerald-400' : 'bg-neutral-500'
+                  connected ? 'bg-success' : 'bg-log-muted'
                 }`}
               />
               {connected ? t('term.connected') : t('term.closed')}
@@ -170,7 +170,7 @@ export default function TerminalDrawer() {
           className="h-64 overflow-y-auto px-3 py-2 font-mono text-[11px] leading-5 whitespace-pre-wrap break-all"
         >
           {lines.length === 0 ? (
-            <div className="text-neutral-500">
+            <div className="text-log-muted">
               {selected ? t('term.waiting') : t('term.empty')}
             </div>
           ) : (

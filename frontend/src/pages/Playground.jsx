@@ -330,7 +330,7 @@ export default function Playground() {
   const compare = search.get('mode') === 'compare';
 
   return (
-    <div className={`flex flex-col gap-3 ${compare ? '' : 'h-[calc(100vh-8rem)]'}`}>
+    <div className={`flex flex-col gap-3 ${compare ? '' : 'h-[calc(100vh-var(--chrome,8rem))]'}`}>
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-2">
           <MessageSquare className="w-5 h-5 text-primary" />

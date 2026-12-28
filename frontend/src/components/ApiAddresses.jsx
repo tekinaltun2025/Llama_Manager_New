@@ -15,7 +15,7 @@ function Copyable({ text, title }) {
   return (
     <button onClick={copy} title={title} className="flex min-w-0 items-center gap-1.5 text-left font-mono text-xs hover:text-primary">
       <span className="min-w-0 break-all">{text}</span>
-      {done ? <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}
+      {done ? <Check className="h-3.5 w-3.5 shrink-0 text-success" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}
     </button>
   );
 }
@@ -41,7 +41,7 @@ export default function ApiAddresses() {
             <div className="min-w-0 text-sm [overflow-wrap:anywhere]">{r.ad}</div>
             <Copyable text={r.url} title={t('settings.api.copyUrl')} />
             {r.model ? <Copyable text={r.model} title={t('settings.api.copyModel')} /> : <span />}
-            <span className={`w-fit rounded-full px-2 py-0.5 text-xs ${r.acik ? 'bg-emerald-500/15 text-emerald-400' : 'bg-secondary text-muted-foreground'}`}>
+            <span className={`w-fit rounded-pill px-2 py-0.5 text-xs ${r.acik ? 'bg-success-strong/15 text-success' : 'bg-secondary text-muted-foreground'}`}>
               {t(r.acik ? 'settings.api.on' : 'settings.api.off')}
             </span>
           </div>

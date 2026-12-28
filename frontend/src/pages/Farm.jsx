@@ -8,9 +8,9 @@ import { gibToGb } from '@/lib/utils';
 import { errorText } from '@/lib/errors';
 
 const DURUM = {
-  acik: { etiket: 'farm.state.acik', sinif: 'bg-emerald-500/15 text-emerald-400' },
+  acik: { etiket: 'farm.state.acik', sinif: 'bg-success-strong/15 text-success' },
   kapali: { etiket: 'farm.state.kapali', sinif: 'bg-secondary text-muted-foreground' },
-  yukleniyor: { etiket: 'farm.state.yukleniyor', sinif: 'bg-amber-500/15 text-amber-400' },
+  yukleniyor: { etiket: 'farm.state.yukleniyor', sinif: 'bg-warning-strong/15 text-warning' },
   hata: { etiket: 'farm.state.hata', sinif: 'bg-destructive/15 text-destructive' },
 };
 
@@ -206,14 +206,14 @@ export default function Farm() {
   };
 
   return (
-    <div className="p-6 space-y-6 max-w-5xl mx-auto">
+    <div className="farm p-6 space-y-6 max-w-5xl mx-auto">
       <h1 className="text-2xl font-bold">{t('farm.title')}</h1>
 
       {(opError || error) && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{errorText(opError || error)}</div>
       )}
       {data?.tanim_hatasi && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">{data.tanim_hatasi}</div>
+        <div className="rounded-lg border border-warning-strong/40 bg-warning-strong/10 px-3 py-2 text-sm">{data.tanim_hatasi}</div>
       )}
 
       <MemoryBar memory={data?.bellek} />
@@ -235,33 +235,33 @@ export default function Farm() {
         ))}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="farm-list grid gap-3 md:grid-cols-2">
         {data?.ogeler.map((o) => {
           const d = DURUM[o.durum] || DURUM.kapali;
           const acik = o.durum === 'acik' || o.durum === 'yukleniyor';
           const gufo = 'hazirlanan' in o;
           const modeller = (gufo ? data.gufo_modeller : o.tur === 'stt' ? data.stt_modeller : data.modeller) || [];
           return (
-            <div key={o.id} className="rounded-xl border border-border bg-card p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2">
+            <div key={o.id} data-state={o.durum} className="farm-card rounded-xl border border-border bg-card p-4 space-y-3">
+              <div className="farm-head flex items-start justify-between gap-2">
                 <div>
                   <div className="font-semibold">{o.ad}</div>
                   <div className="text-xs text-muted-foreground">{o.aciklama}</div>
-                  {o.runner_acik && <div className="text-xs text-amber-400">{t('farm.openInRunner')}{o.runner_port ? ` (${t('farm.port', { port: o.runner_port })})` : ''}</div>}
+                  {o.runner_acik && <div className="text-xs text-warning">{t('farm.openInRunner')}{o.runner_port ? ` (${t('farm.port', { port: o.runner_port })})` : ''}</div>}
                   {o.hata && <div className="text-xs text-destructive">{errorText(o.hata)}</div>}
                   {o.hazirlanan && (
-                    <div className="flex items-center gap-1.5 text-xs text-amber-400">
+                    <div className="flex items-center gap-1.5 text-xs text-warning">
                       <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
                       {t('farm.gufo.preparing', { name: o.hazirlanan })}
                     </div>
                   )}
                 </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>
+                <span className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>
                   {t(d.etiket)}
                 </span>
               </div>
               {o.model && o.sabit && (
-                <div className="truncate text-sm" title={o.model}>{o.model.replace(/(-\d{5}-of-\d{5})?\.gguf$/, '')}</div>
+                <div className="farm-model truncate text-sm" title={o.model}>{o.model.replace(/(-\d{5}-of-\d{5})?\.gguf$/, '')}</div>
               )}
               {(o.model || gufo) && !o.sabit && (
                 <select
@@ -272,7 +272,7 @@ export default function Farm() {
                     if (acik && !ask('farm.confirmModel', { name: o.ad })) return;
                     run(o.id, () => farmApi.setModel(o.id, file));
                   }}
-                  className="w-full px-2 py-1.5 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+                  className="farm-model w-full px-2 py-1.5 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
                 >
                   {!modeller.some((m) => m.dosya === o.model) && (
                     <option value={o.model || ''} disabled>
@@ -285,7 +285,7 @@ export default function Farm() {
                 </select>
               )}
               {o.otomatik != null && (
-                <label className="flex items-center gap-2 text-xs text-muted-foreground" title={t('farm.autoRestartHint')}>
+                <label className="farm-auto flex items-center gap-2 text-xs text-muted-foreground" title={t('farm.autoRestartHint')}>
                   <input
                     type="checkbox"
                     checked={o.otomatik}
@@ -299,7 +299,7 @@ export default function Farm() {
                   {t('farm.autoRestart')}
                 </label>
               )}
-              <div className="flex items-center justify-between">
+              <div className="farm-foot flex items-center justify-between">
                 <span className="text-xs text-muted-foreground font-mono">
                   {o.bellek_gb != null
                     ? `${gibToGb(o.bellek_gb)} GB`
@@ -347,15 +347,15 @@ export default function Farm() {
           const acik = n.durum === 'acik' || n.durum === 'yukleniyor';
           const yok = !n.uygun || !n.model;
           return (
-            <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2">
+            <div data-state={n.durum} className="farm-card rounded-xl border border-border bg-card p-4 space-y-3">
+              <div className="farm-head flex items-start justify-between gap-2">
                 <div>
                   <div className="font-semibold">{n.ad}</div>
                   <div className="text-xs text-muted-foreground">{n.aciklama}</div>
-                  {yok && <div className="text-xs text-amber-400">{n.neden || t('farm.npu.noModel')}</div>}
+                  {yok && <div className="text-xs text-warning">{n.neden || t('farm.npu.noModel')}</div>}
                   {n.hata && <div className="text-xs text-destructive">{errorText(n.hata)}</div>}
                 </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>{t(d.etiket)}</span>
+                <span className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>{t(d.etiket)}</span>
               </div>
               {n.model && (
                 <select
@@ -363,13 +363,13 @@ export default function Farm() {
                   title={acik ? t('farm.npu.stopFirst') : undefined}
                   value={n.model}
                   onChange={(e) => run(n.id, () => farmApi.npuModel(e.target.value))}
-                  className="w-full px-2 py-1.5 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+                  className="farm-model w-full px-2 py-1.5 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
                 >
                   {n.modeller.map((m) => <option key={m} value={m}>{m}</option>)}
                 </select>
               )}
               {acik && <div className="text-xs text-muted-foreground font-mono">{t('farm.npu.address', { url: n.adres })}</div>}
-              <div className="flex items-center justify-between">
+              <div className="farm-foot flex items-center justify-between">
                 <span className="text-xs text-muted-foreground font-mono">{n.bellek_gb != null ? `${gibToGb(n.bellek_gb)} GB` : ''}</span>
                 <div className="flex items-center gap-2">
                   {n.durum === 'acik' && n.model && <ConnectButton source="npu" model={n.model} />}

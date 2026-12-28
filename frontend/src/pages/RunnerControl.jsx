@@ -268,12 +268,12 @@ export default function RunnerControl() {
         ) : (
           <div className="space-y-3">
             {activeProcesses.map((proc) => (
-              <div key={proc.pid} className="border p-4 rounded-lg bg-card flex justify-between items-center">
+              <div key={proc.pid} className="proc-row border p-4 rounded-lg bg-card flex justify-between items-center">
                 <div>
                   <h3 className="font-bold truncate">{proc.model_name}</h3>
                   <p className="text-sm text-muted-foreground">
                     PID: {proc.pid} | Port: {proc.port} |{' '}
-                    <span className={`font-semibold ${proc.status === 'running' ? 'text-green-400' : proc.status === 'loading' ? 'text-yellow-400' : 'text-red-400'}`}>
+                    <span className={`font-semibold ${proc.status === 'running' ? 'text-live' : proc.status === 'loading' ? 'text-caution' : 'text-danger'}`}>
                       {stLabel(proc.status)}
                     </span>
                   </p>
@@ -338,7 +338,7 @@ export default function RunnerControl() {
                         : ''}
                     </div>
                     {isModelLoaded(m.name) && (
-                      <span className="text-xs text-emerald-400 mt-1 flex items-center gap-1">
+                      <span className="text-xs text-success mt-1 flex items-center gap-1">
                         <Play className="h-3 w-3" /> {t('rc.loadedTag')}
                       </span>
                     )}

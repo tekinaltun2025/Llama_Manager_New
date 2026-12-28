@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Settings, Database, Server, Cpu, Link2, RefreshCw, SlidersHorizontal, HardDrive, Trash2 } from 'lucide-react';
+import { Settings, Database, Server, Cpu, Link2, RefreshCw, SlidersHorizontal, HardDrive, Trash2, Palette } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 import { getLang } from '@/lib/i18n';
 import { settingsApi, modelsApi } from '@/lib/api';
 import ApiAddresses from '@/components/ApiAddresses';
+import ThemePicker from '@/components/ThemePicker';
 
 // Bileşen dışında: içeride tanımlanınca her çizimde yeniden kurulur, alanlar odağı kaybeder
 const Row = ({ label, value, hint }) => (
@@ -173,11 +174,15 @@ export default function SettingsPage() {
         </div>
       )}
 
+      <Card icon={Palette} title={t('settings.design.title')}>
+        <ThemePicker />
+      </Card>
+
       <Card icon={Link2} title={t('settings.api.title')}>
         <ApiAddresses />
       </Card>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Card icon={SlidersHorizontal} title={t('settings.edit.title')}>
           {form && (
             <>
@@ -217,7 +222,7 @@ export default function SettingsPage() {
                 <button onClick={save} className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary">
                   {t('settings.save')}
                 </button>
-                {msg && <span className={`text-sm ${msg.ok ? 'text-emerald-400' : 'text-destructive'}`}>{msg.text}</span>}
+                {msg && <span className={`text-sm ${msg.ok ? 'text-success' : 'text-destructive'}`}>{msg.text}</span>}
               </div>
             </>
           )}
@@ -230,7 +235,7 @@ export default function SettingsPage() {
               {t('settings.models.disk', { free: gb(disk.free_bytes), total: gb(disk.total_bytes) })}
             </div>
           )}
-          {delMsg && <div className={`text-sm ${delMsg.ok ? 'text-emerald-400' : 'text-destructive'}`}>{delMsg.text}</div>}
+          {delMsg && <div className={`text-sm ${delMsg.ok ? 'text-success' : 'text-destructive'}`}>{delMsg.text}</div>}
           {disk?.models.length === 0 && <div className="text-sm text-muted-foreground">{t('settings.models.none')}</div>}
           <div className="max-h-80 overflow-auto divide-y divide-border">
             {disk?.models.map((m) => (
@@ -256,7 +261,7 @@ export default function SettingsPage() {
             <div className="text-xs uppercase tracking-wide text-muted-foreground">{t('settings.hidden.title')}</div>
             <div className="text-[11px] text-muted-foreground/80">{t('settings.hidden.hint')}</div>
             {hiddenError && <div className="text-sm text-destructive">{hiddenError}</div>}
-            {gone && <div className="text-sm text-amber-400">{t('settings.hidden.gone', { name: gone })}</div>}
+            {gone && <div className="text-sm text-warning">{t('settings.hidden.gone', { name: gone })}</div>}
             {hidden?.length === 0 && <div className="text-sm text-muted-foreground">{t('settings.hidden.none')}</div>}
             <div className="max-h-48 overflow-auto divide-y divide-border">
               {hidden?.map((name) => (

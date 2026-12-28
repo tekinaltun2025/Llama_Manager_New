@@ -12,14 +12,14 @@ export default function MemoryBar({ memory }) {
   const toplamDilim = dilimler.reduce((sum, d) => sum + d.gb, 0) || 1;
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5 space-y-2">
+    <div className="memory rounded-xl border border-border bg-card p-5 space-y-2">
       <div className="flex flex-wrap justify-between gap-x-3 text-sm">
         <span className="text-muted-foreground">{t('farm.memory')}</span>
-        <span className="font-mono">
+        <span className="memory-line font-mono">
           {t('farm.memLine', { used: gb(memory?.kullanilan_gb), total: gb(memory?.toplam_gb), pct: yuzde })}
         </span>
       </div>
-      <div className="flex h-4 gap-0.5 rounded-full bg-secondary overflow-hidden">
+      <div className="memory-track flex h-4 gap-0.5 rounded-pill bg-secondary overflow-hidden">
         {dilimler.map((d) => (
           <div
             key={d.id}

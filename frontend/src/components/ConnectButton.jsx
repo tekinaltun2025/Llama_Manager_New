@@ -65,7 +65,7 @@ export default function ConnectButton({ source, model }) {
                 <div className="text-muted-foreground">{t('connect.model')}</div>
                 <div className="font-mono break-all">{info.model}</div>
               </div>
-              {info.local_only && <div className="text-amber-400">{t('connect.localOnly')}</div>}
+              {info.local_only && <div className="text-warning">{t('connect.localOnly')}</div>}
               <textarea
                 ref={area}
                 readOnly

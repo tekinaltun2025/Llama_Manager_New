@@ -23,7 +23,7 @@ export default function Login({ onDone, error: initialError }) {
   };
 
   return (
-    <div className="h-screen flex items-center justify-center bg-background">
+    <div className="app h-screen flex items-center justify-center bg-background">
       <form onSubmit={submit} className="w-full max-w-xs p-6 border rounded-lg bg-card space-y-4">
         <h1 className="text-xl font-bold">{t('auth.title')}</h1>
         <input
@@ -34,7 +34,7 @@ export default function Login({ onDone, error: initialError }) {
           placeholder={t('auth.password')}
           className="w-full px-3 py-2 border rounded-md bg-background text-sm"
         />
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-danger">{error}</p>}
         <button
           type="submit"
           disabled={busy || !password}

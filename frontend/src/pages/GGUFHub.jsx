@@ -17,9 +17,9 @@ const hfPath = (name) => name.split('/').map(encodeURIComponent).join('/');
 
 const STATUS_COLOR = {
   downloading: 'text-primary',
-  paused: 'text-amber-400',
-  completed: 'text-emerald-400',
-  failed: 'text-red-400',
+  paused: 'text-warning',
+  completed: 'text-success',
+  failed: 'text-danger',
 };
 
 // Dosya adından nicemleme etiketi (Q4_K_M, UD-Q4_K_XL, IQ4_XXS, BF16 ...)
@@ -63,7 +63,7 @@ function DownloadRow({ download: d, onPause, onResume, onCancel, onDismiss }) {
           style={{ width: unknown ? '100%' : `${d.percent}%` }}
         ></div>
       </div>
-      {d.status === 'failed' && <div className="text-xs text-red-400 break-words">{d.error_message}</div>}
+      {d.status === 'failed' && <div className="text-xs text-danger break-words">{d.error_message}</div>}
     </div>
   );
 }
@@ -167,7 +167,7 @@ export default function GGUFHub() {
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       {quantOf(name) && <span className="px-1.5 border rounded text-foreground">{quantOf(name)}</span>}
       {size != null && <span>{(size / 1e9).toFixed(1)} GB</span>}
-      {fitsMemory === false && <span className="text-red-400 font-medium">{t('gh.noMemory')}</span>}
+      {fitsMemory === false && <span className="text-danger font-medium">{t('gh.noMemory')}</span>}
     </div>
   );
 
@@ -188,7 +188,7 @@ export default function GGUFHub() {
   const files = repo.id === selectedRepo ? repo.files : null;
 
   return (
-    <div className="flex flex-col gap-4 min-h-[calc(100vh-9.5rem)]">
+    <div className="flex flex-col gap-4 min-h-[calc(100vh-var(--chrome,9.5rem))]">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex gap-2 flex-1 min-w-[min(24rem,100%)]">
           <input
@@ -197,7 +197,7 @@ export default function GGUFHub() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-            className="flex-1 min-w-0 px-3 py-1.5 border rounded-md text-sm bg-white text-black placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-primary"
+            className="flex-1 min-w-0 px-3 py-1.5 border rounded-md text-sm bg-field text-field-foreground placeholder:text-field-placeholder focus:outline-none focus:ring-2 focus:ring-primary"
           />
           <button
             onClick={handleSearch}
@@ -214,7 +214,7 @@ export default function GGUFHub() {
               onClick={() => setSort(s)}
               disabled={loading}
               aria-pressed={sort === s}
-              className={`px-3 py-1 border rounded-full text-xs disabled:opacity-50 ${
+              className={`px-3 py-1 border rounded-pill text-xs disabled:opacity-50 ${
                 sort === s ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'
               }`}
             >
@@ -239,7 +239,7 @@ export default function GGUFHub() {
       {loading ? (
         <p className="text-muted-foreground">{t('gh.searching')}</p>
       ) : searchError ? (
-        <p className="text-red-400">{searchError}</p>
+        <p className="text-danger">{searchError}</p>
       ) : searchResults.length === 0 ? (
         <p className="text-muted-foreground">{t('gh.noResults')}</p>
       ) : (
@@ -292,7 +292,7 @@ export default function GGUFHub() {
 
       {(rows.length > 0 || downloadError) && (
         <div className="sticky bottom-0 mt-auto z-10 max-h-44 overflow-y-auto border rounded-lg bg-card shadow-lg p-3 space-y-2">
-          {downloadError && <p className="text-xs text-red-400">{downloadError}</p>}
+          {downloadError && <p className="text-xs text-danger">{downloadError}</p>}
           {rows.map((d) => (
             <DownloadRow
               key={d.download_id}
@@ -332,9 +332,9 @@ export default function GGUFHub() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              {downloadError && <p className="text-xs text-red-400">{downloadError}</p>}
+              {downloadError && <p className="text-xs text-danger">{downloadError}</p>}
               {repo.id === selectedRepo && repo.error ? (
-                <p className="text-red-400">{repo.error}</p>
+                <p className="text-danger">{repo.error}</p>
               ) : !files ? (
                 <p className="text-muted-foreground">{t('common.loading')}</p>
               ) : (
