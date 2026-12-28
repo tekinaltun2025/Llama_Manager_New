@@ -15,6 +15,20 @@ const ST = {
 
 const hfPath = (name) => name.split('/').map(encodeURIComponent).join('/');
 
+// Yayıncı logosu; adres yoksa ya da açılmazsa baş harf
+function Avatar({ url, owner }) {
+  const [failed, setFailed] = useState(false);
+  const box = 'w-9 h-9 shrink-0 rounded-md';
+  return url && !failed ? (
+    <img src={url} alt="" width={36} height={36} loading="lazy" referrerPolicy="no-referrer"
+      onError={() => setFailed(true)} className={`${box} object-cover`} />
+  ) : (
+    <span aria-hidden="true" className={`${box} flex items-center justify-center bg-secondary border text-sm font-bold text-muted-foreground`}>
+      {owner[0]?.toUpperCase()}
+    </span>
+  );
+}
+
 const STATUS_COLOR = {
   downloading: 'text-primary',
   paused: 'text-warning',
@@ -251,6 +265,7 @@ export default function GGUFHub() {
               className="min-w-0 border p-3 rounded-lg bg-secondary/40 cursor-pointer hover:border-primary transition-colors space-y-1.5"
             >
               <div className="flex items-start gap-2">
+                <Avatar url={m.avatar_url} owner={m.author || m.model_id} />
                 <button className="flex-1 min-w-0 text-left text-sm font-bold break-words [overflow-wrap:anywhere]">
                   {m.model_id}
                 </button>

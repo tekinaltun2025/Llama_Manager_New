@@ -6,7 +6,7 @@ import re
 import shutil
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -26,6 +26,8 @@ FIT_RAM_SHARE = 0.75  # gerisi sistem, uygulamalar ve bağlam için
 SPLIT = re.compile(r"^(.+)-(\d{5})-of-(\d{5})(\.gguf)$", re.I)
 ACTIVE = ("queued", "downloading")
 RETRIES = 5
+HF_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}")  # org ya da kullanıcı adı
+AVATAR_BUDGET = 4  # aramanın logolar için en çok beklediği süre (sn)
 
 
 def _dest(model_id: str, filename: str) -> str:
@@ -109,6 +111,7 @@ class HFDownloader:
     def __init__(self):
         self.api = HfApi()
         self._sizes: Dict[tuple, tuple] = {}
+        self._avatars: Dict[str, Optional[str]] = {}  # ad -> logo adresi (yoksa None)
         self.downloads: Dict[str, DownloadProgress] = {}  # download_id -> progress
         self._tasks: Dict[str, asyncio.Task] = {}
         self._locks: Dict[str, asyncio.Lock] = {}  # aynı kayıtta tek işçi dosyaya dokunur
@@ -202,7 +205,46 @@ class HFDownloader:
                     break
         if fits and results and all(r.get("min_gb") is None for r in results):
             raise RuntimeError("file sizes could not be read, try again later")
-        return found[:limit]
+        found = found[:limit]
+        self._add_avatars(found)
+        return found
+
+    def _add_avatars(self, results: List[Dict[str, Any]]) -> None:
+        """Her sonuca asıl modelin yayıncısının, o yoksa depo sahibinin logosunu ekler."""
+        owners = []
+        for r in results:
+            base = next((t for t in r["tags"] or [] if t.startswith("base_model:")), "")
+            base = base.rsplit(":", 1)[-1]
+            owners.append((base.split("/")[0] if "/" in base else "", r["author"] or r["model_id"].split("/")[0]))
+        names = list({n for pair in owners for n in pair if n})
+        pool = ThreadPoolExecutor(10)  # "with" kullanılmaz: çıkışta bütün işleri bekler
+        jobs = {n: pool.submit(self._avatar, n) for n in names}
+        done = wait(jobs.values(), timeout=AVATAR_BUDGET).done
+        pool.shutdown(wait=False, cancel_futures=True)  # süren istekler arkada önbelleği doldurabilir
+        urls = {n: j.result() for n, j in jobs.items() if j in done}
+        for r, (base, owner) in zip(results, owners):
+            r["avatar_url"] = urls.get(base) or urls.get(owner)
+
+    def _avatar(self, name: str) -> Optional[str]:
+        """HF logosu. Hata aramayı bozmaz. 200 (https adresi yoksa None) ve iki 404 saklanır; gerisi saklanmaz."""
+        if not HF_NAME.fullmatch(name):
+            return None
+        if name in self._avatars:
+            return self._avatars[name]
+        try:
+            for kind in ("organizations", "users"):
+                res = httpx.get(f"https://huggingface.co/api/{kind}/{name}/avatar", headers=build_hf_headers(), timeout=3)
+                if res.status_code == 404:
+                    continue
+                if res.status_code != 200:
+                    return None
+                url = res.json().get("avatarUrl")
+                self._avatars[name] = url if isinstance(url, str) and url.startswith("https://") else None
+                return self._avatars[name]
+        except Exception:
+            return None
+        self._avatars[name] = None
+        return None
 
     def _size_range(self, model_id: str, modified: Any = None) -> Optional[tuple]:
         """Repodaki en küçük ve en büyük model sürümü (bayt; parçalar toplanır). Bilinmiyorsa None."""

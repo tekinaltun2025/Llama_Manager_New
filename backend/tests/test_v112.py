@@ -36,6 +36,7 @@ def test_sort_and_fits(monkeypatch):
         return [NS(id=i, author="a", downloads=1, likes=2, tags=[], created_at=None, last_modified=surum[0], siblings=s) for i, s in repolar.items()]
     monkeypatch.setattr(hd.psutil, "virtual_memory", lambda: NS(total=128e9))
     h = hd.HFDownloader()
+    h._avatar = lambda name: None  # ağa çıkılmaz
     h.api = NS(list_models=list_models, model_info=lambda i, **k: NS(siblings=repolar[i]))
     d = h.search_gguf_models(sort="likes", fits=True)
     assert [(m["model_id"], m["min_gb"], m["max_gb"]) for m in d] == [("small", 5.0, 9.0)] and cagri["sort"] == "likes"

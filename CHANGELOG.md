@@ -2,6 +2,10 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.34 — 2026-12-28
+### Added
+- GGUF Hub cards show the publisher logo of each model, fetched automatically from Hugging Face.
+
 ## 1.0.33 — 2026-12-28
 ### Fixed
 - The memory estimate no longer adds more than 8 GiB on top of large model files, so big models that fit are not blocked.
