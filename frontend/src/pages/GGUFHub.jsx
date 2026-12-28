@@ -1,8 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Download, RefreshCw, Pause, Play, X, ExternalLink, Loader2 } from 'lucide-react';
+import {
+  Search, Download, RefreshCw, Pause, Play, X, ExternalLink, Loader2,
+  GitBranch, Scale, Database, FileText, Globe, Package, Cpu, Unlock, Minimize2, Brain, Code, Wrench,
+  Image, AudioLines, Network, MessageSquare, Plug, Languages, Hash,
+} from 'lucide-react';
 import { ggufApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { tagKind } from '@/lib/tagKind';
 
 const ST = {
   queued: 'gh.st.queued',
@@ -25,6 +30,26 @@ function Avatar({ url, owner }) {
   ) : (
     <span aria-hidden="true" className={`${box} flex items-center justify-center bg-secondary border text-xl font-bold text-muted-foreground`}>
       {owner[0]?.toUpperCase()}
+    </span>
+  );
+}
+
+const TAG_ICON = {
+  base: GitBranch, license: Scale, dataset: Database, paper: FileText, region: Globe, format: Package,
+  engine: Cpu, uncensored: Unlock, quant: Minimize2, reasoning: Brain, code: Code, tools: Wrench,
+  vision: Image, audio: AudioLines, embedding: Network, chat: MessageSquare, compat: Plug,
+  language: Languages, other: Hash,
+};
+
+// Etiket: '#' yerine türünü gösteren ikon, üstüne gelince türün adı
+function TagChip({ tag }) {
+  const { t } = useT();
+  const kind = tagKind(tag);
+  const Icon = TAG_ICON[kind];
+  return (
+    <span title={t(`gh.tag.${kind}`)} className="max-w-full inline-flex items-center gap-1 text-xs px-1.5 py-0.5 border rounded text-muted-foreground">
+      <Icon aria-hidden="true" className="h-3 w-3 shrink-0" />
+      <span className="truncate">{tag}</span>
     </span>
   );
 }
@@ -294,11 +319,7 @@ export default function GGUFHub() {
                 ].filter(Boolean).join(' · ')}
               </div>
               <div className="flex flex-wrap gap-1">
-                {m.tags?.slice(0, 3).map((tag) => (
-                  <span key={tag} className="max-w-full truncate text-xs px-1.5 py-0.5 border rounded text-muted-foreground">
-                    #{tag}
-                  </span>
-                ))}
+                {m.tags?.slice(0, 3).map((tag) => <TagChip key={tag} tag={tag} />)}
               </div>
             </div>
           ))}

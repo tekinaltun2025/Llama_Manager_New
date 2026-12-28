@@ -2,6 +2,10 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.36 — 2026-12-28
+### Added
+- GGUF Hub tag chips show an icon for the kind of tag (format, engine, task, variant ...).
+
 ## 1.0.35 — 2026-12-28
 ### Changed
 - GGUF Hub publisher logos are 50% larger (54 px).
