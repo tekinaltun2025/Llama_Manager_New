@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.40** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.41** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Advanced start |
 |---|---|
@@ -200,7 +200,7 @@ models:
 ```
 
 To run it next to the main model, put both in one group with `swap: false, exclusive: true`, and the
-deep model in its own `exclusive: true` group.
+second model in its own `exclusive: true` group.
 
 With the restart switch on its card (off by default), an open chat model comes back by itself if it goes down;
 stopping it or opening another model instead does not bring it back. Models with an idle timeout (`ttl` in llama-swap) have

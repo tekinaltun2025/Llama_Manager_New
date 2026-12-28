@@ -23,7 +23,7 @@ def _resolve_llama_bin(name: str) -> str:
 class Settings(BaseSettings):
     # Application
     APP_NAME: str = "llama manager"
-    APP_VERSION: str = "1.0.40"
+    APP_VERSION: str = "1.0.41"
     
     # Backend Server
     HOST: str = "0.0.0.0"

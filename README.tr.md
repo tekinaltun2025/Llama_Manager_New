@@ -173,7 +173,7 @@ models:
       --host 127.0.0.1 --port 10010 --served-model-name Fast
 ```
 
-Ana modelle birlikte açık kalması için ikisini `swap: false, exclusive: true` olan tek gruba, derin modeli
+Ana modelle birlikte açık kalması için ikisini `swap: false, exclusive: true` olan tek gruba, ikinci modeli
 kendi `exclusive: true` grubuna koyun.
 
 Kartındaki geri kaldırma seçeneği açıksa (varsayılan kapalı) açık sohbet modeli düşünce kendiliğinden geri kalkar;

@@ -2,6 +2,10 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.41 — 2026-12-28
+### Changed
+- The "Deep model" card on the Farm page is now called "Second model". Its id (`flash-next`) and alias (`derin`) are unchanged.
+
 ## 1.0.40 — 2026-12-28
 ### Changed
 - The Fast (Gufo) model list now scans the model folders added on the Farm page directly, so a model there is listed with its draft (speed-up) file, and Loom packages in those folders are found. Large folders are scanned less often; a folder that is gone (unplugged disk) is skipped without an error.
