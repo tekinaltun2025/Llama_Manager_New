@@ -10,6 +10,7 @@ from app.services import user_settings
 from app.services.gguf_metadata import kv_cache_bytes
 
 BAGLAM_PAYI = 1.2  # dosya boyutuna eklenen bağlam (KV önbelleği) payı
+PAY_TAVANI = 8 * 1024**3  # büyük modelde %20 gerçeğin çok üstüne çıkar
 
 
 def bos_gb() -> float:
@@ -28,17 +29,17 @@ def dosya_bayt(path: str) -> int:
 
 
 def gerekli_gb(paths: list, n_ctx: int = 0, type_k: str = "", type_v: str = "", n_parallel: int = 1) -> float:
-    """Model (+ mmproj) dosyaları x bağlam payı, GB. Bağlamın kendisi bu paydan büyükse dosyalar + bağlam.
+    """Model (+ mmproj) dosyaları + bağlam payı (%20, en çok 8 GiB), GB. Bağlamın kendisi bu paydan büyükse dosyalar + bağlam.
     `paths[0]` modeldir; bağlam bilinmiyorsa (0) ya da başlık okunamıyorsa yalnızca pay."""
     dosya = sum(dosya_bayt(p) for p in paths)
     baglam = kv_cache_bytes(os.path.realpath(paths[0]), n_ctx, type_k, type_v, n_parallel) if paths else 0
-    return max(dosya * BAGLAM_PAYI, dosya + baglam) / 1024**3
+    return max(min(dosya * BAGLAM_PAYI, dosya + PAY_TAVANI), dosya + baglam) / 1024**3
 
 
 def kontrol(gerekli: float, bos: float):
     """Sığmıyorsa 409 (gereken ve boş GB ile). Pay: Ayarlar'daki bellek güvenlik payı."""
     if gerekli > bos - user_settings.load()["memory_margin_gb"]:
-        gerekli, bos = (x * 1024**3 / 1e9 for x in (gerekli, bos))  # hesap GiB, gösterim GB
+        gerekli, bos, pay = (x * 1024**3 / 1e9 for x in (gerekli, bos, user_settings.load()["memory_margin_gb"]))  # hesap GiB, gösterim GB
         raise HTTPException(status_code=409, detail=(
-            L(f"Not enough memory: need ~{gerekli:.1f} GB, free {bos:.1f} GB. Stop another model first.",
-              f"Yeterli bellek yok: gereken ~{gerekli:.1f} GB, boş {bos:.1f} GB. Önce başka bir modeli durdur.")))
+            L(f"Not enough memory: need ~{gerekli:.1f} GB, free {bos:.1f} GB, safety margin {pay:.1f} GB. Stop another model first.",
+              f"Yeterli bellek yok: gereken ~{gerekli:.1f} GB, boş {bos:.1f} GB, güvenlik payı {pay:.1f} GB. Önce başka bir modeli durdur.")))

@@ -2,6 +2,11 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.33 — 2026-12-28
+### Fixed
+- The memory estimate no longer adds more than 8 GiB on top of large model files, so big models that fit are not blocked.
+- The "not enough memory" message now shows the safety margin.
+
 ## 1.0.32 — 2026-12-28
 ### Changed
 - Daylight is now the default design. A design already picked in this browser is kept.

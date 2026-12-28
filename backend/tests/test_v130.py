@@ -510,3 +510,8 @@ def test_stream_error_is_valid_json(monkeypatch):
         lambda r: httpx.Response(400, text='{"error": "it\'s \\"bad\\""}\n'))))
     r = client.post("/api/chat", json={"model_name": "qwen4", "source": "farm", "prompt": "x"})
     assert json.loads(r.text.removeprefix("data: "))["error"].startswith('{"error": "it\'s')
+
+
+def test_gerekli_gb_pay_buyuk_modelde_sinirli(monkeypatch):
+    monkeypatch.setattr(memory, "dosya_bayt", lambda p: 80 * 1024**3)
+    assert memory.gerekli_gb(["m"]) == 88
