@@ -127,6 +127,7 @@ async def get_settings():
 async def put_settings(changes=Body(...)):
     if isinstance(changes, dict):
         changes.pop("auto_restart", None)  # yalnızca karttan değişir; eski kalmış form onu ezmesin
+        changes.pop("saved_modes", None)  # yalnızca Çiftlik'ten kaydedilir
     return {"values": user_settings.update(changes, farm.PRESETS), "defaults": user_settings.DEFAULTS,
             "ranges": user_settings.RANGES, "presets": _preset_list()}
 

@@ -15,6 +15,7 @@ DEFAULTS = {
     "idle_unload_minutes": 0,
     "startup_preset": None,
     "auto_restart": [],  # düşerse geri kaldırılacak çiftlik kartları
+    "saved_modes": {},  # düzen kimliği -> [{"id": kart, "model": model ya da None}]
 }
 RANGES = {
     "memory_margin_gb": (0, 64),
@@ -31,6 +32,12 @@ def _check(key, value, presets) -> bool:
         return value is None or (isinstance(value, str) and (presets is None or value in presets))
     if key == "auto_restart":
         return isinstance(value, list) and all(isinstance(i, str) for i in value)
+    if key == "saved_modes":
+        return isinstance(value, dict) and all(
+            (presets is None or ad in presets) and isinstance(kayit, list) and kayit and all(
+                isinstance(e, dict) and e.keys() == {"id", "model"} and isinstance(e["id"], str)
+                and (e["model"] is None or isinstance(e["model"], str)) for e in kayit)
+            for ad, kayit in value.items())
     lo, hi = RANGES[key]
     return isinstance(value, int) and not isinstance(value, bool) and lo <= value <= hi
 
@@ -46,6 +53,8 @@ def load(presets=None) -> dict:
         saved = {}
     out = dict(DEFAULTS)
     for k, v in saved.items():
+        if k == "saved_modes" and isinstance(v, dict):  # yalnızca bozuk düzen atılır, diğer kayıtlar kalır
+            v = {ad: x for ad, x in v.items() if _check(k, {ad: x}, presets)}
         if k in DEFAULTS and _check(k, v, presets):
             out[k] = v
     return out

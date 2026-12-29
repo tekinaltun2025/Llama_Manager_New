@@ -161,6 +161,7 @@ NPU_JSON = DEFS["npu"]["state_file"]
 NPU_DEVICE = DEFS["npu"]["device"]
 NPU_FLM = DEFS["npu"]["flm"]
 NPU_PORT = DEFS["npu"]["port"]
+RELOAD_BEKLE = 3  # config.yaml yazılınca llama-swap'ın (-watch-config) yeniden yüklemesi beklenir (sn)
 _npu_cache = None  # (zaman, {etiket: footprint}) ya da (zaman, None): flm list başarısız
 _npu_beklenen = False  # panelden başlatıldı, Durdur denmedi (--collect: çöken birim "failed" kalmaz)
 
@@ -175,6 +176,7 @@ GUFO_ID = next((i["id"] for i in DEFS["items"] if i.get("engine")), None)  # mod
 URLLER = {i["id"]: i["url"] for i in DEFS["items"] if "url" in i}  # çalışırken açılabilen web arayüzü
 _loading: set = set()  # arka planda yüklenmekte olan modeller
 _durduruluyor: set = set()  # Durdur'a basıldı, henüz kapanmadı: açık görülse de yeniden istenmiş sayılmaz
+_durdurulan: set = set()  # kullanıcının Durdur dedikleri: süren kayıtlı düzen bunları başlatmaz
 _basla_kilidi = asyncio.Lock()  # bellek denetimi + başlatma tek parça: eşzamanlı iki başlatma aynı belleği saymaz
 _hatalar: dict = {}  # id -> son başlatma hatası (llama-swap /running hatayı bildirmez)
 _tasks: set = set()
@@ -251,10 +253,18 @@ def _slot_files(id_: str) -> list:
     return out
 
 
-def _gerekli_gb(id_: str) -> float:
-    """Model + mmproj dosyaları (çok parçalıysa tüm parçalar) ve bağlam için gereken bellek."""
+def _gerekli_gb(id_: str, dosya: Optional[str] = None) -> float:
+    """Model + mmproj dosyaları (çok parçalıysa tüm parçalar) ve bağlam için gereken bellek.
+    `dosya`: seçili olan yerine bu modelle (Gufo kartında kullanılmaz, argümanlarıyla `_gufo_gb`)."""
     try:
-        dosyalar = [_stt_yol()] if id_ == "stt" else _slot_files(id_)
+        if dosya is None:
+            dosyalar = [_stt_yol()] if id_ == "stt" else _slot_files(id_)
+        elif id_ == "stt":
+            dosyalar = [_stt_modeller()[dosya]]
+        else:
+            yol = os.path.join(settings.MODELS_DIR, dosya)
+            mm = find_mmproj(yol)
+            dosyalar = [os.path.realpath(f) for f in (yol, mm) if f]
         if id_ == GUFO_ID and not dosyalar:
             raise FileNotFoundError
     except (OSError, TypeError):
@@ -614,9 +624,12 @@ async def status():
         bellek["dilimler"] = [{"id": i, "ad": a, "gb": round(g, 1)} for i, a, g in
                               [("system", L("System and apps", "Sistem ve uygulamalar"), sistem)] + acik
                               + [("free", L("Free", "Boş"), bellek["bos_gb"])]]
+    kayitlar = user_settings.load(PRESETS)["saved_modes"]
     return {"ogeler": items, "npu": npu, "runner": runner, "bellek": bellek, "modeller": _modeller(),
             "gufo_modeller": [{"dosya": m["dosya"], "ad": m["ad"]} for m in gufo_models.MODELLER],
-            "duzenler": [{"ad": k, "baslik": L(*a), "not": L(*n)} for k, (a, n) in PRESET_ADLARI.items()],
+            "duzenler": [{"ad": k, "baslik": L(*a), "not": L(*n), "kaydedilebilir": k not in TUMUNU_KAPAT,
+                          "kayitli": [_kayit_etiketi(e) for e in kayitlar[k]] if k in kayitlar and k not in TUMUNU_KAPAT else None}
+                         for k, (a, n) in PRESET_ADLARI.items()],
             "tanim_hatasi": L("Farm definitions file ignored, using built-in defaults: ",
                               "Çiftlik tanım dosyası yok sayıldı, yerleşik tanımlar kullanılıyor: ") + DEFS_HATA if DEFS_HATA else None,
             "stt_modeller": [{"dosya": f, "ad": os.path.splitext(f)[0]} for f in sorted(_stt_modeller(), key=str.lower)]}
@@ -807,13 +820,189 @@ async def _unload(model_name: str):
         raise HTTPException(status_code=502, detail=L(f"Could not stop: {_ad(model_name)}", f"Durdurulamadı: {_ad(model_name)}"))
 
 
+def _kart_adi(id_: str) -> str:
+    return L("NPU model", "NPU modeli") if id_ == "npu" else L(*ITEMS[id_][0]) if id_ in ITEMS else id_
+
+
+def _kayit_etiketi(e: dict) -> str:
+    id_, model = e["id"], e["model"]
+    if not model:
+        return _kart_adi(id_)
+    if id_ == GUFO_ID:
+        model = next((m["ad"] for m in gufo_models.MODELLER if m["dosya"] == model), _ad(model))
+    elif id_ != "npu":
+        model = _ad(model).removesuffix(".bin")
+    return f"{_kart_adi(id_)}: {model}"
+
+
+@router.post("/preset/{ad}/save")
+async def preset_save(ad: str):
+    """Şu an açık kartları ve modellerini düzene kaydeder (önceki kaydın üstüne)."""
+    _known(PRESETS, ad)
+    if ad in TUMUNU_KAPAT:
+        raise HTTPException(status_code=400, detail=L("This mode cannot be saved.", "Bu düzen kaydedilemez."))
+    async with _basla_kilidi:
+        try:
+            running = await _swap_liste()  # yanıt yoksa model kartları eksik kaydedilmesin
+        except Exception:
+            raise HTTPException(status_code=502, detail=L("llama-swap did not answer, so nothing was saved. Try again in a moment.",
+                                                          "llama-swap yanıt vermedi, hiçbir şey kaydedilmedi. Birazdan yeniden dene."))
+        kayit = []
+        for id_, (_, _, tur, _) in ITEMS.items():
+            st = await _item_status(id_, running)
+            # model kartı yalnızca llama-swap'ta açıksa: Runner Control'de açık olan sayılmaz
+            if st["durum"] in ("acik", "yukleniyor") and (tur != "model" or id_ in running or id_ in _loading):
+                if tur == "model" and not st.get("model"):
+                    raise HTTPException(status_code=400, detail=L(
+                        f"The selected model of {_kart_adi(id_)} could not be read, so nothing was saved.",
+                        f"{_kart_adi(id_)} kartının seçili modeli okunamadı, hiçbir şey kaydedilmedi."))
+                kayit.append({"id": id_, "model": st.get("model")})
+        npu = await _npu_info()
+        if npu["durum"] in ("acik", "yukleniyor") and npu["birim"] != "deactivating":
+            kayit.append({"id": "npu", "model": await _npu_model() or npu["model"]})
+        if not kayit:
+            raise HTTPException(status_code=400, detail=L("Start the models you want first, then save.",
+                                                          "Önce istediğin modelleri başlat, sonra kaydet."))
+        kayitlar = user_settings.load(PRESETS)["saved_modes"]
+        user_settings.update({"saved_modes": {**kayitlar, ad: kayit}}, PRESETS)
+    return {"durum": "tamam", "duzen": ad}
+
+
+async def _kayitli_baslat(ad: str, kayit: list):
+    """Kaydedilmiş düzeni açar: önce her şey denetlenir (model, bellek), sonra kapat -> seç -> başlat."""
+    _durdurulan.clear()  # buradan sonra basılan Durdur, düzenin başlatmasını iptal eder
+    istenen = {e["id"]: e["model"] for e in kayit}
+    npu_var, npu_model = "npu" in istenen, istenen.pop("npu", None)
+    running = await _swap_running()
+    st = {i: await _item_status(i, running) for i in ITEMS}
+    # model kartı yalnızca llama-swap'ta açıksa dolu: Runner Control'de açık olan yine de başlatılır
+    dolu = {i for i in ITEMS if st[i]["durum"] in ("acik", "yukleniyor")
+            and (ITEMS[i][2] != "model" or i in running or i in _loading)}
+
+    def yok(id_, model, neden=""):
+        raise HTTPException(status_code=409, detail=L(
+            f"Saved model is not available: {_kart_adi(id_)}: {model}. {neden}Nothing was changed.",
+            f"Kayıtlı model kullanılamıyor: {_kart_adi(id_)}: {model}. {neden}Hiçbir şey değiştirilmedi."))
+
+    degisen, gufo_arg = set(), None
+    for id_, model in istenen.items():
+        if id_ not in ITEMS:
+            yok(id_, model)
+        tur = ITEMS[id_][2]
+        if tur not in ("model", "stt") or (model and model == st[id_].get("model")):
+            continue  # seçim aynı: listede olmasa da (klasör dışı dosya, tarama bitmemiş) çalışır
+        degisen.add(id_)
+        if not model or id_ in SABIT:
+            yok(id_, model)
+        if id_ == GUFO_ID:
+            modeller = gufo_models.MODELLER or await asyncio.to_thread(gufo_models.listele, GUFO)  # açılışta tarama bitmemiş olabilir
+            m = next((m for m in modeller if m["dosya"] == model), None)
+            if not m or (m["loom"] and not gufo_models.kurulu(model)):
+                yok(id_, model)
+            if _gufo_hazirlik["ad"]:
+                yok(id_, model, L(f"{_gufo_hazirlik['ad']} is being prepared. ", f"{_gufo_hazirlik['ad']} hazırlanıyor. "))
+            gufo_arg = m["arg"]
+        elif (model not in _stt_modeller() if tur == "stt" else
+              model not in _listable() or not os.path.isfile(os.path.join(settings.MODELS_DIR, model))):
+            yok(id_, model)
+
+    npu = await _npu_info()
+    npu_acik = npu["durum"] in ("acik", "yukleniyor") and npu["birim"] != "deactivating"
+    npu_basla, npu_gb = False, None
+    if npu_var:
+        npu_basla = not npu_acik or (await _npu_model() or npu["model"]) != npu_model
+        if npu_basla:
+            npu_gb = (await _npu_installed(_flm()) or {}).get(npu_model) if npu["uygun"] else None
+            if npu_gb is None:
+                yok("npu", npu_model, f"{npu['neden']} " if npu["neden"] else "")
+            if npu["birim"] == "deactivating":
+                yok("npu", npu_model, L("It is still stopping, try again. ", "Hâlâ duruyor, tekrar dene. "))
+
+    # config.yaml yazılırsa llama-swap açık bütün modellerini kapatır
+    yaz = any(i != GUFO_ID and ITEMS[i][2] == "model" for i in degisen)
+    basla = [i for i in ITEMS if i in istenen and (
+        i in degisen or i not in dolu or (yaz and ITEMS[i][2] == "model" and (i in running or i in _loading)))]
+    # "Hepsini kapat"ın kapattıklarından kayıtta olmayanlar; kapalı görünen model de durdurulur (düşmüşse geri gelmesin)
+    kapat_kapsami = {i for d in TUMUNU_KAPAT for e, i in PRESETS[d] if e == "stop"}
+    kapat = [i for i in ITEMS if (i in kapat_kapsami and i not in istenen and (ITEMS[i][2] == "model" or i in dolu))
+             or (yaz and ITEMS[i][2] == "model" and (i in running or i in _loading))]
+
+    gerekli = 0.0
+    for i in basla:
+        if ITEMS[i][2] not in ("model", "stt"):
+            continue
+        try:
+            if i == GUFO_ID and i in degisen:
+                gerekli += _gufo_gb(gufo_arg)
+            else:
+                gerekli += _gerekli_gb(i, istenen[i]) if i in degisen else _gerekli_gb(i)
+        except (HTTPException, OSError, TypeError) as e:  # TypeError: kart config.yaml'da yok
+            yok(i, istenen[i], f"{e.detail} " if isinstance(e, HTTPException) else "")
+    if npu_basla:
+        gerekli += npu_gb
+    if gerekli:
+        # Runner süreciyle paylaşılan kartın belleği boşalacak sayılmaz
+        bos = _bos_gb() + sum(st[i]["bellek_gb"] or 0 for i in set(kapat) | set(basla)
+                              if i in dolu and "runner_id" not in st[i])
+        if npu_acik and (npu_basla or not npu_var):
+            bos += npu["bellek_gb"] or 0
+        memory.kontrol(gerekli, bos - await _bekleyen_gb(set(kapat) | set(basla)))
+
+    for i in kapat:
+        await _stop(i)
+    if not npu_var or (npu_basla and npu_acik):
+        await _npu_stop()
+    for i in basla:
+        if i not in degisen:
+            continue
+        if i not in kapat:
+            await _stop(i)
+        try:
+            if i == GUFO_ID:
+                gufo_models.secim_yaz(GUFO["state_file"], gufo_arg)
+            elif ITEMS[i][2] == "stt":
+                _stt_yaz(istenen[i])
+            else:
+                _set_slot_model(i, istenen[i])
+        except OSError:
+            raise HTTPException(status_code=502, detail=L("Model selection could not be saved.", "Model seçimi kaydedilemedi."))
+    # sohbet kilidi bekleme başlamadan kurulur: aradaki denetim turu kilidi kaldırmasın
+    for i in basla:
+        if i in SWAP_PARTNER and i not in _durdurulan:
+            await yeni_secim(i)
+    for i in ITEMS:
+        if i in istenen and i in SWAP_PARTNER and i not in _durdurulan and (i in basla or i in running or i in _loading):
+            if i not in basla:
+                _durduruluyor.discard(i)  # zaten açık: artık kullanıcı istiyor
+            manual.add(i, SWAP_PARTNER[i])
+    await _kilit()
+    if yaz:
+        await asyncio.sleep(RELOAD_BEKLE)
+    for i in basla:
+        if i not in _durdurulan:
+            await _start(i)
+    if npu_basla and "npu" not in _durdurulan:
+        if npu_model != npu["model"]:
+            try:
+                _npu_yaz(npu_model)
+            except OSError:
+                raise HTTPException(status_code=502, detail=L("Model selection could not be saved.", "Model seçimi kaydedilemedi."))
+        await _npu_calistir(npu_model, npu_gb, npu["durum"] == "hata")
+    return {"durum": "tamam", "duzen": ad}
+
+
 @router.post("/preset/{ad}")
 async def preset(ad: str):
     _known(PRESETS, ad)
     basla = [i for e, i in PRESETS[ad] if e == "start" and ITEMS[i][2] == "model"]
-    if not basla:
+    if all(e == "stop" for e, _ in PRESETS[ad]) and (
+            ad in TUMUNU_KAPAT or ad not in user_settings.load(PRESETS)["saved_modes"]):
         return await _preset(ad, basla)  # yalnızca durduran düzen başlatma kilidini beklemez
     async with _basla_kilidi:
+        # kayıt kilit içinde okunur: sırada öndeki Kaydet sayılır
+        kayit = None if ad in TUMUNU_KAPAT else user_settings.load(PRESETS)["saved_modes"].get(ad)
+        if kayit:
+            return await _kayitli_baslat(ad, kayit)
         return await _preset(ad, basla)
 
 
@@ -826,6 +1015,8 @@ async def _preset(ad: str, basla: list):
                 await yeni_secim(i)
     hata = []
     for eylem, id_ in PRESETS[ad]:
+        if eylem == "stop":
+            _durdurulan.add(id_)
         try:
             await (_start if eylem == "start" else _stop)(id_)
         except Exception:
@@ -834,6 +1025,7 @@ async def _preset(ad: str, basla: list):
             hata.append(L(*ITEMS[id_][0]))
     if ad in TUMUNU_KAPAT:
         process_manager.dropped.clear()
+        _durdurulan.add("npu")
         try:
             await _npu_stop()
         except Exception:
@@ -1137,20 +1329,26 @@ async def npu_start():
         if gerekli is None:
             raise HTTPException(status_code=409, detail=L("Memory need of this NPU model is unknown.", "Bu NPU modelinin bellek ihtiyacı bilinmiyor."))
         memory.kontrol(gerekli, bos - await _bekleyen_gb())
-        if info["durum"] == "hata":
-            await _exec(*SYSTEMCTL, "reset-failed", NPU_UNIT)
-        rc, _ = await _exec("systemd-run", *SYSTEMCTL[1:], "--unit", NPU_UNIT.removesuffix(".service"), "--collect",
-                            "-p", f"MemoryMax={math.ceil(gerekli) + 4}G", _flm(), "serve", info["model"],
-                            "--host", "127.0.0.1", "--port", str(NPU_PORT))
-        if rc != 0:
-            raise HTTPException(status_code=502, detail=L("Service could not be started: NPU model", "Servis başlatılamadı: NPU modeli"))
-        global _npu_beklenen
-        _npu_beklenen = True
+        await _npu_calistir(info["model"], gerekli, info["durum"] == "hata")
         return {"durum": "tamam"}
+
+
+async def _npu_calistir(model: str, gerekli: float, hatali: bool):
+    """NPU birimini açar. Denetimleri (bellek dahil) ve başlatma kilidini çağıran yapar."""
+    global _npu_beklenen
+    if hatali:
+        await _exec(*SYSTEMCTL, "reset-failed", NPU_UNIT)
+    rc, _ = await _exec("systemd-run", *SYSTEMCTL[1:], "--unit", NPU_UNIT.removesuffix(".service"), "--collect",
+                        "-p", f"MemoryMax={math.ceil(gerekli) + 4}G", _flm(), "serve", model,
+                        "--host", "127.0.0.1", "--port", str(NPU_PORT))
+    if rc != 0:
+        raise HTTPException(status_code=502, detail=L("Service could not be started: NPU model", "Servis başlatılamadı: NPU modeli"))
+    _npu_beklenen = True
 
 
 @router.post("/npu/stop")
 async def npu_stop():
+    _durdurulan.add("npu")
     await _npu_stop()
     return {"durum": "tamam"}
 
@@ -1162,12 +1360,16 @@ async def npu_set_model(govde: dict = Body(...)):
         raise HTTPException(status_code=409, detail=L("Stop the NPU model before changing it.", "Değiştirmeden önce NPU modelini durdur."))
     if govde.get("model") not in info["modeller"]:
         raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))
+    _npu_yaz(govde["model"])
+    return {"durum": "tamam"}
+
+
+def _npu_yaz(model: str):
     with open(NPU_JSON + ".tmp", "w", encoding="utf-8") as f:
-        json.dump({"model": govde["model"]}, f)
+        json.dump({"model": model}, f)
     os.replace(NPU_JSON + ".tmp", NPU_JSON)
     global _npu_cache
     _npu_cache = None
-    return {"durum": "tamam"}
 
 
 @router.post("/{id_}/start")
@@ -1197,6 +1399,7 @@ async def _baslat(id_: str):
 @router.post("/{id_}/stop")
 async def stop(id_: str):
     _known(ITEMS, id_)
+    _durdurulan.add(id_)
     if ITEMS[id_][2] == "model":
         manual.remove(id_)
         _durduruluyor.add(id_)
@@ -1261,6 +1464,12 @@ async def _gufo_hazirla(m: dict):
         _gufo_hazirlik["ad"] = None
 
 
+def _stt_yaz(dosya: str):
+    with open(STT_ENV + ".tmp", "w", encoding="utf-8") as f:
+        f.write(f"STT_MODEL={_stt_modeller()[dosya]}\n")
+    os.replace(STT_ENV + ".tmp", STT_ENV)
+
+
 @router.post("/{id_}/model")
 async def set_model(id_: str, govde: dict = Body(...)):
     if id_ not in ITEMS or ITEMS[id_][2] not in ("model", "stt"):
@@ -1290,9 +1499,7 @@ async def set_model(id_: str, govde: dict = Body(...)):
         if dosya not in _stt_modeller():
             raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))
         await _stop(id_)
-        with open(STT_ENV + ".tmp", "w", encoding="utf-8") as f:
-            f.write(f"STT_MODEL={_stt_modeller()[dosya]}\n")
-        os.replace(STT_ENV + ".tmp", STT_ENV)
+        _stt_yaz(dosya)
         return {"durum": "tamam"}
     if dosya not in _listable():
         raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))

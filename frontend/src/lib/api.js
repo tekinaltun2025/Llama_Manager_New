@@ -78,6 +78,7 @@ export const farmApi = {
   setModel: (id, dosya) => api.post(`/farm/${id}/model`, { dosya }),
   npuModel: (model) => api.post('/farm/npu/model', { model }),
   preset: (ad) => api.post(`/farm/preset/${ad}`),
+  savePreset: (ad) => api.post(`/farm/preset/${ad}/save`),
   runnerStop: (ad) => api.post(`/farm/runner/${encodeURIComponent(ad)}/stop`),
   log: (id) => api.get(`/farm/${id}/log`),
   autoRestart: (id, on) => api.post(`/farm/${id}/auto-restart`, { on }),

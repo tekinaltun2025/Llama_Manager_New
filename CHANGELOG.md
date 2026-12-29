@@ -2,6 +2,10 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.43 — 2026-12-29
+### Added
+- Farm page: Daily, Deep dive and Media mode now have Save and Start buttons. Save stores the models that are open now, with the model file selected on each card. Start brings the same set back and closes the cards that are not in it. If a file is missing or the set does not fit in memory, nothing is changed. A mode with no save works as before.
+
 ## 1.0.42 — 2026-12-29
 ### Added
 - GGUF Hub: a model type picker (Safetensors, AWQ, GPTQ, EXL2, EXL3, ONNX, MLX and more). Types this machine cannot run are marked as unsupported hardware or unsupported software, with the reason, and cannot be downloaded.

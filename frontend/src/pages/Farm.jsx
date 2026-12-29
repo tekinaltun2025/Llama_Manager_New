@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Play, Square, Loader2 } from 'lucide-react';
+import { Play, Square, Loader2, Save } from 'lucide-react';
 import { farmApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import ConnectButton from '@/components/ConnectButton';
@@ -202,8 +202,14 @@ export default function Farm() {
   // Düzenler model kapatabilir: bir şey çalışırken önce sorulur
   const applyPreset = (p) => {
     const open = [...data.ogeler, data.npu, ...data.runner].filter((o) => o && isOpen(o)).map((o) => o.ad);
-    if (open.length && !ask('farm.confirmPreset', { name: p.baslik, note: p.not, list: open.join(', ') })) return;
+    const [key, note] = p.kayitli ? ['farm.confirmSaved', p.kayitli.join(', ')] : ['farm.confirmPreset', p.not];
+    if (open.length && !ask(key, { name: p.baslik, note, list: open.join(', ') })) return;
     run(p.ad, () => farmApi.preset(p.ad));
+  };
+
+  const savePreset = (p) => {
+    if (p.kayitli && !ask('farm.confirmOverwrite', { name: p.baslik })) return;
+    run(`${p.ad}:save`, () => farmApi.savePreset(p.ad));
   };
 
   return (
@@ -222,20 +228,53 @@ export default function Farm() {
       <ModelFolders onChange={refresh} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {data?.duzenler?.map((p) => (
-          <button
-            key={p.ad}
-            disabled={busy !== null}
-            onClick={() => applyPreset(p)}
-            className="rounded-xl border border-border bg-card p-4 text-left hover:bg-secondary disabled:opacity-50 transition-colors"
-          >
-            <div className="flex items-center gap-2 font-semibold">
-              {busy === p.ad && <Loader2 className="h-4 w-4 animate-spin" />}
-              {p.baslik}
+        {data?.duzenler?.map((p) =>
+          p.kaydedilebilir ? (
+            <div key={p.ad} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+              <div>
+                <div className="font-semibold">{p.baslik}</div>
+                {p.kayitli ? (
+                  <ul className="mt-1 text-xs text-muted-foreground break-words">
+                    {p.kayitli.map((k) => <li key={k}>{k}</li>)}
+                  </ul>
+                ) : (
+                  <div className="text-xs text-muted-foreground mt-1">{p.not}</div>
+                )}
+              </div>
+              <div className="mt-auto flex flex-wrap gap-2">
+                <button
+                  disabled={busy !== null}
+                  onClick={() => savePreset(p)}
+                  className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
+                >
+                  {busy === `${p.ad}:save` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  {t('farm.savePreset')}
+                </button>
+                <button
+                  disabled={busy !== null}
+                  onClick={() => applyPreset(p)}
+                  className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
+                >
+                  {busy === p.ad ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+                  {t('common.start')}
+                </button>
+              </div>
             </div>
-            <div className="text-xs text-muted-foreground mt-1">{p.not}</div>
-          </button>
-        ))}
+          ) : (
+            <button
+              key={p.ad}
+              disabled={busy !== null}
+              onClick={() => applyPreset(p)}
+              className="rounded-xl border border-border bg-card p-4 text-left hover:bg-secondary disabled:opacity-50 transition-colors"
+            >
+              <div className="flex items-center gap-2 font-semibold">
+                {busy === p.ad && <Loader2 className="h-4 w-4 animate-spin" />}
+                {p.baslik}
+              </div>
+              <div className="text-xs text-muted-foreground mt-1">{p.not}</div>
+            </button>
+          ),
+        )}
       </div>
 
       <div className="farm-list grid gap-3 md:grid-cols-2">
