@@ -159,19 +159,25 @@ class HFDownloader:
         sort: str = "downloads",
         fits: bool = False,
         offset: int = 0,
+        format: str = "gguf",
     ) -> tuple[List[Dict[str, Any]], int, bool]:
         """Search Hugging Face Hub for models containing GGUF files.
+
+        format "gguf" değilse yalnızca o etiketli metin modelleri listelenir: dosya, boyut ve sığma bilgisi yok.
 
         offset: Hugging Face listesinde sayfanın başladığı ham sıra.
         Dönen: (sayfa, sonraki offset, devamı var mı)."""
         if not 0 <= offset < SEARCH_CAP:
             return [], offset, False
+        gguf = format == "gguf"
+        fits = fits and gguf
         asked = SEARCH_CAP if fits else min(offset + limit, SEARCH_CAP)
         ram = psutil.virtual_memory().total * FIT_RAM_SHARE
         models = list(self.api.list_models(
             search=query or None,
             author=authors[0] if authors else None,
-            filter="gguf",
+            filter=format,
+            **({} if gguf else {"pipeline_tag": "text-generation"}),
             limit=asked,
             sort=sort,
             direction=-1,
@@ -181,9 +187,9 @@ class HFDownloader:
         results, modified, index = [], {}, {}
         for n, m in enumerate(models[offset:], offset):
             gguf_files = [
-                s for s in (m.siblings or []) if s.rfilename.lower().endswith(".gguf")
+                s for s in (m.siblings or []) if gguf and s.rfilename.lower().endswith(".gguf")
             ]
-            if not gguf_files:
+            if gguf and not gguf_files:
                 continue
             modified[m.id], index[m.id] = m.last_modified, n
             results.append({
@@ -203,8 +209,10 @@ class HFDownloader:
         # Boyutlar listede yok; repo başına ayrı istekle alınır, yeterli sonuç çıkınca durulur
         found, examined = [], []
         next_offset = max(offset, len(models))  # sayfa dolmazsa bütün ham girdiler işlenmiştir
+        if not gguf:
+            found = [{**r, "min_gb": None, "max_gb": None} for r in results]
         with ThreadPoolExecutor(10) as pool:
-            for i in range(0, len(results), 20):
+            for i in range(0, len(results) if gguf else 0, 20):
                 part = results[i:i + 20]
                 for r, size in zip(part, pool.map(lambda r: self._size_range(r["model_id"], modified[r["model_id"]]), part)):
                     r["min_gb"], r["max_gb"] = [round(s / 1e9, 1) for s in size] if size else (None, None)

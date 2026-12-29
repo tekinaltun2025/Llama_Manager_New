@@ -2,6 +2,10 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.42 — 2026-12-29
+### Added
+- GGUF Hub: a model type picker (Safetensors, AWQ, GPTQ, EXL2, EXL3, ONNX, MLX and more). Types this machine cannot run are marked as unsupported hardware or unsupported software, with the reason, and cannot be downloaded.
+
 ## 1.0.41 — 2026-12-28
 ### Changed
 - The "Deep model" card on the Farm page is now called "Second model". Its id (`flash-next`) and alias (`derin`) are unchanged.

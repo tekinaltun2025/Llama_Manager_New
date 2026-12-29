@@ -123,6 +123,8 @@ export default function GGUFHub() {
   const [capped, setCapped] = useState(false); // liste bitmedi, sınır bitirdi
   const [sort, setSort] = useState('downloads');
   const [fits, setFits] = useState(false);
+  const [format, setFormat] = useState('gguf');
+  const [formats, setFormats] = useState([{ id: 'gguf', name: 'GGUF' }]);
   const [downloads, setDownloads] = useState([]);
   const [downloadError, setDownloadError] = useState(null);
   const [selectedRepo, setSelectedRepo] = useState(null);
@@ -140,7 +142,15 @@ export default function GGUFHub() {
 
   useEffect(() => {
     handleSearch();
-  }, [sort, fits]);
+  }, [sort, fits, format]);
+
+  // Sebep yazıları sunucudan dile göre gelir
+  useEffect(() => {
+    ggufApi
+      .formats()
+      .then((res) => setFormats(res.data))
+      .catch((e) => console.error('Failed to load formats:', e));
+  }, [lang]);
 
   // Süren indirme varken listeyi tazele
   const polling = downloads.some(isActive);
@@ -189,9 +199,9 @@ export default function GGUFHub() {
     setLoadingMore(false);
     setMoreError(null);
     setCapped(false);
-    lastSearch.current = { query: searchQuery.trim(), sort, fits };
+    lastSearch.current = { query: searchQuery.trim(), sort, fits, format };
     try {
-      const res = await ggufApi.hfSearch(searchQuery.trim(), null, PAGE, sort, fits, 0);
+      const res = await ggufApi.hfSearch(searchQuery.trim(), null, PAGE, sort, fits, 0, format);
       if (no !== searchNo.current) return;
       setSearchResults(res.data.models);
       applyCursor(res.data);
@@ -207,11 +217,11 @@ export default function GGUFHub() {
 
   const loadMore = async () => {
     const no = searchNo.current;
-    const { query, sort, fits } = lastSearch.current;
+    const { query, sort, fits, format } = lastSearch.current;
     setLoadingMore(true);
     setMoreError(null);
     try {
-      const res = await ggufApi.hfSearch(query, null, PAGE, sort, fits, nextOffset.current);
+      const res = await ggufApi.hfSearch(query, null, PAGE, sort, fits, nextOffset.current, format);
       if (no !== searchNo.current) return;
       const { models } = res.data;
       // liste istekler arasında kayabilir: aynı model iki kez eklenmez
@@ -285,6 +295,9 @@ export default function GGUFHub() {
   };
 
   const files = repo.id === selectedRepo ? repo.files : null;
+  const isGguf = format === 'gguf';
+  const Title = isGguf ? 'button' : 'span';
+  const current = formats.find((f) => f.id === format);
 
   return (
     <div className="flex flex-col gap-4 min-h-[calc(100vh-var(--chrome,9.5rem))]">
@@ -292,7 +305,7 @@ export default function GGUFHub() {
         <div className="flex gap-2 flex-1 min-w-[min(24rem,100%)]">
           <input
             type="text"
-            placeholder={t('gh.searchPlaceholder')}
+            placeholder={isGguf ? t('gh.searchPlaceholder') : t('gh.searchPlaceholderOther')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
@@ -321,8 +334,20 @@ export default function GGUFHub() {
             </button>
           ))}
         </div>
+        <select
+          value={format}
+          disabled={loading}
+          onChange={(e) => setFormat(e.target.value)}
+          aria-label={t('gh.format')}
+          title={t('gh.format')}
+          className="px-2 py-1 border rounded-md text-xs bg-field text-field-foreground disabled:opacity-50"
+        >
+          {formats.map((f) => (
+            <option key={f.id} value={f.id}>{f.name}</option>
+          ))}
+        </select>
         <label className="flex items-center gap-2 text-sm" title={t('gh.fitsHint')}>
-          <input type="checkbox" checked={fits} disabled={loading} onChange={(e) => setFits(e.target.checked)} />
+          <input type="checkbox" checked={fits && isGguf} disabled={loading || !isGguf} onChange={(e) => setFits(e.target.checked)} />
           {t('gh.fits')}
         </label>
         <button
@@ -334,6 +359,8 @@ export default function GGUFHub() {
           <RefreshCw className="h-4 w-4" />
         </button>
       </div>
+
+      {!isGguf && current?.reason && <p className="text-sm text-warning">{current.reason}</p>}
 
       {loading ? (
         <p className="text-muted-foreground">{t('gh.searching')}</p>
@@ -347,14 +374,17 @@ export default function GGUFHub() {
           {searchResults.map((m) => (
             <div
               key={m.model_id}
-              onClick={() => setSelectedRepo(m.model_id)}
-              className="min-w-0 border p-3 rounded-lg bg-secondary/40 cursor-pointer hover:border-primary transition-colors space-y-1.5"
+              onClick={isGguf ? () => setSelectedRepo(m.model_id) : undefined}
+              className={`min-w-0 border p-3 rounded-lg bg-secondary/40 space-y-1.5 ${
+                isGguf ? 'cursor-pointer hover:border-primary transition-colors' : ''
+              }`}
             >
               <div className="flex items-start gap-2">
                 <Avatar url={m.avatar_url} owner={m.author || m.model_id} />
-                <button className="flex-1 min-w-0 text-left text-sm font-bold break-words [overflow-wrap:anywhere]">
+                {/* gguf dışında dosya listesi açılmaz: başlık düğme değil */}
+                <Title className="flex-1 min-w-0 text-left text-sm font-bold break-words [overflow-wrap:anywhere]">
                   {m.model_id}
-                </button>
+                </Title>
                 <a
                   href={m.url}
                   target="_blank"
@@ -375,11 +405,19 @@ export default function GGUFHub() {
               </div>
               <div className="text-xs text-muted-foreground">
                 {[
-                  t('gh.ggufFiles', { n: m.gguf_files.length }),
+                  isGguf && t('gh.ggufFiles', { n: m.gguf_files.length }),
                   m.min_gb != null && (m.min_gb === m.max_gb ? `${m.min_gb} GB` : `${m.min_gb}–${m.max_gb} GB`),
                 ].filter(Boolean).join(' · ')}
               </div>
               <div className="flex flex-wrap gap-1">
+                {!isGguf && (
+                  <>
+                    <span className="text-xs px-1.5 py-0.5 border rounded">{current?.name}</span>
+                    <span title={current?.reason} className="text-xs px-1.5 py-0.5 border rounded text-danger">
+                      {t('gh.unsupported')}
+                    </span>
+                  </>
+                )}
                 {m.tags?.slice(0, 3).map((tag) => <TagChip key={tag} tag={tag} />)}
               </div>
             </div>

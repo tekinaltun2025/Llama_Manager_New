@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.config import settings
+from app.services.formats import FORMATS, list_formats
 from app.services.gguf_metadata import read_gguf_metadata, detect_mmproj, detect_lora_adapters, is_listable_model
 from app.services.hf_downloader import DiskFull, hf_downloader
 from app.i18n import L
@@ -25,6 +26,7 @@ class HFSearchRequest(BaseModel):
     sort: Literal["downloads", "likes", "createdAt"] = "downloads"
     fits: bool = False  # yalnızca bu makinenin belleğine sığanlar
     offset: int = 0  # Hugging Face listesinde sayfanın başladığı ham sıra
+    format: Literal[tuple(FORMATS)] = "gguf"  # model türü
 
 
 class HFSearchResponse(BaseModel):
@@ -147,6 +149,12 @@ def _local_models(models_dir: str) -> List[LocalModelWithMeta]:
     return results
 
 
+@router.get("/formats")
+async def formats():
+    """Aranabilen model türleri ve bu makinedeki durumları."""
+    return list_formats()
+
+
 @router.post("/hf/search", response_model=HFSearchResponse)
 async def search_hf_models(req: HFSearchRequest):
     """Search Hugging Face Hub for GGUF models."""
@@ -159,6 +167,7 @@ async def search_hf_models(req: HFSearchRequest):
             sort=req.sort,
             fits=req.fits,
             offset=req.offset,
+            format=req.format,
         )
     except Exception as e:
         raise HTTPException(
