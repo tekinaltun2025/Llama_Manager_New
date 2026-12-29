@@ -201,7 +201,7 @@ export default function Farm() {
 
   // Düzenler model kapatabilir: bir şey çalışırken önce sorulur
   const applyPreset = (p) => {
-    const open = [...data.ogeler, data.npu, ...data.runner].filter((o) => o && isOpen(o)).map((o) => o.ad);
+    const open = [...data.ogeler, data.npu, data.vllm, ...data.runner].filter((o) => o && isOpen(o)).map((o) => o.ad);
     const [key, note] = p.kayitli ? ['farm.confirmSaved', p.kayitli.join(', ')] : ['farm.confirmPreset', p.not];
     if (open.length && !ask(key, { name: p.baslik, note, list: open.join(', ') })) return;
     run(p.ad, () => farmApi.preset(p.ad));
@@ -212,8 +212,9 @@ export default function Farm() {
     run(`${p.ad}:save`, () => farmApi.savePreset(p.ad));
   };
 
-  const npuKart = data?.npu && (() => {
-    const n = data.npu;
+  // NPU ve Safetensors kartı: modeli kendi biriminde açılan kartlar (bileşen değil: 3 sn'lik yenilemede seçim kutusu kapanmasın)
+  const birimKart = (n, setModel, noModel) => {
+    if (!n) return null;
     const d = DURUM[n.durum] || DURUM.kapali;
     const acik = n.durum === 'acik' || n.durum === 'yukleniyor';
     const yok = !n.uygun || !n.model;
@@ -223,7 +224,7 @@ export default function Farm() {
           <div>
             <div className="font-semibold">{n.ad}</div>
             <div className="text-xs text-muted-foreground">{n.aciklama}</div>
-            {yok && <div className="text-xs text-warning">{n.neden || t('farm.npu.noModel')}</div>}
+            {yok && <div className="text-xs text-warning">{n.neden || t(noModel)}</div>}
             {n.hata && <div className="text-xs text-destructive">{errorText(n.hata)}</div>}
           </div>
           <span className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>{t(d.etiket)}</span>
@@ -233,17 +234,21 @@ export default function Farm() {
             disabled={busy !== null || acik}
             title={acik ? t('farm.npu.stopFirst') : undefined}
             value={n.model}
-            onChange={(e) => run(n.id, () => farmApi.npuModel(e.target.value))}
+            onChange={(e) => run(n.id, () => setModel(e.target.value))}
             className="farm-model w-full px-2 py-1.5 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
           >
-            {n.modeller.map((m) => <option key={m} value={m}>{diskIcon(false)} {m}</option>)}
+            {/* NPU ad listesi, Safetensors {ad, harici} gönderir */}
+            {n.modeller.map((x) => {
+              const m = typeof x === 'string' ? { ad: x } : x;
+              return <option key={m.ad} value={m.ad}>{diskIcon(!!m.harici)} {m.ad}</option>;
+            })}
           </select>
         )}
         {acik && <div className="text-xs text-muted-foreground font-mono">{t('farm.npu.address', { url: n.adres })}</div>}
         <div className="farm-foot flex items-center justify-between">
           <span className="text-xs text-muted-foreground font-mono">{n.bellek_gb != null ? `${gibToGb(n.bellek_gb)} GB` : ''}</span>
           <div className="flex items-center gap-2">
-            {n.durum === 'acik' && n.model && <ConnectButton source="npu" model={n.model} />}
+            {n.durum === 'acik' && n.model && <ConnectButton source={n.id} model={n.model} />}
             <button
               disabled={busy !== null || (yok && !acik)}
               onClick={() => (acik ? stopOne(n.ad, n.id, () => farmApi.stop(n.id)) : run(n.id, () => farmApi.start(n.id)))}
@@ -254,11 +259,11 @@ export default function Farm() {
             </button>
           </div>
         </div>
-        {n.durum === 'hata' && <LogLink id="npu" />}
+        {n.durum === 'hata' && <LogLink id={n.id} />}
       </div>
     );
-  })();
-  // NPU kartı ikinci modelin altında durur; o kart yoksa en sonda
+  };
+  // NPU ve Safetensors kartları ikinci modelin altında durur; o kart yoksa en sonda
   const ikinci = data?.ogeler.findIndex((o) => o.id === 'flash-next') ?? -1;
   const npuSira = ikinci < 0 ? (data?.ogeler.length ?? 0) - 1 : ikinci;
 
@@ -433,7 +438,8 @@ export default function Farm() {
               {o.durum === 'hata' && <LogLink id={o.id} />}
               {o.dene && <TryBox id={o.id} kind={o.dene} />}
             </div>
-            {i === npuSira && npuKart}
+            {i === npuSira && birimKart(data.npu, farmApi.npuModel, 'farm.npu.noModel')}
+            {i === npuSira && birimKart(data.vllm, farmApi.vllmModel, 'farm.vllm.noModel')}
             </Fragment>
           );
         })}

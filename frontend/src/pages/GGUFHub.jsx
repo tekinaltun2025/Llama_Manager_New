@@ -72,6 +72,9 @@ const CAP = 100; // sunucudaki SEARCH_CAP ile aynı
 
 const isActive = (d) => d.status === 'queued' || d.status === 'downloading';
 
+// Tüm depo indirmesinde dosya adı yerine depo adı görünür
+const rowName = (d) => (d.filename === 'config.json' ? d.model_id : d.filename);
+
 function DownloadRow({ download: d, onPause, onResume, onCancel, onDismiss }) {
   const { t } = useT();
   const unknown = d.status === 'downloading' && !d.total_bytes; // boyut henüz okunmadı
@@ -86,7 +89,7 @@ function DownloadRow({ download: d, onPause, onResume, onCancel, onDismiss }) {
   return (
     <div className="space-y-1">
       <div className="flex items-start gap-2 text-xs">
-        <span className="flex-1 min-w-0 font-medium break-all">{d.filename}</span>
+        <span className="flex-1 min-w-0 font-medium break-all">{rowName(d)}</span>
         {d.status === 'downloading' && action(Pause, t('gh.pause'), onPause)}
         {(d.status === 'paused' || d.status === 'failed') && action(Play, t('gh.resume'), onResume)}
         {finished ? action(X, t('gh.dismiss'), onDismiss) : action(X, t('common.cancel'), onCancel)}
@@ -124,7 +127,7 @@ export default function GGUFHub() {
   const [sort, setSort] = useState('downloads');
   const [fits, setFits] = useState(false);
   const [format, setFormat] = useState('gguf');
-  const [formats, setFormats] = useState([{ id: 'gguf', name: 'GGUF' }]);
+  const [formats, setFormats] = useState([{ id: 'gguf', name: 'GGUF', status: 'ready' }]);
   const [downloads, setDownloads] = useState([]);
   const [downloadError, setDownloadError] = useState(null);
   const [selectedRepo, setSelectedRepo] = useState(null);
@@ -165,7 +168,7 @@ export default function GGUFHub() {
     let stale = false;
     setRepo({});
     ggufApi
-      .hfRepoFiles(selectedRepo)
+      .hfRepoFiles(selectedRepo, format)
       .then((res) => !stale && setRepo({ id: selectedRepo, files: res.data }))
       .catch((e) => !stale && setRepo({ id: selectedRepo, error: e.response?.data?.detail || t('gh.errFiles') }));
     const onKey = (e) => e.key === 'Escape' && setSelectedRepo(null);
@@ -296,8 +299,9 @@ export default function GGUFHub() {
 
   const files = repo.id === selectedRepo ? repo.files : null;
   const isGguf = format === 'gguf';
-  const Title = isGguf ? 'button' : 'span';
   const current = formats.find((f) => f.id === format);
+  const ready = current?.status === 'ready'; // bu panel açabiliyor: kart tıklanır
+  const Title = ready ? 'button' : 'span';
 
   return (
     <div className="flex flex-col gap-4 min-h-[calc(100vh-var(--chrome,9.5rem))]">
@@ -337,7 +341,10 @@ export default function GGUFHub() {
         <select
           value={format}
           disabled={loading}
-          onChange={(e) => setFormat(e.target.value)}
+          onChange={(e) => {
+            setFormat(e.target.value);
+            setSelectedRepo(null); // açık yan panel eski türün dosyalarını gösterir
+          }}
           aria-label={t('gh.format')}
           title={t('gh.format')}
           className="px-2 py-1 border rounded-md text-xs bg-field text-field-foreground disabled:opacity-50"
@@ -360,7 +367,7 @@ export default function GGUFHub() {
         </button>
       </div>
 
-      {!isGguf && current?.reason && <p className="text-sm text-warning">{current.reason}</p>}
+      {!ready && current?.reason && <p className="text-sm text-warning">{current.reason}</p>}
 
       {loading ? (
         <p className="text-muted-foreground">{t('gh.searching')}</p>
@@ -374,14 +381,14 @@ export default function GGUFHub() {
           {searchResults.map((m) => (
             <div
               key={m.model_id}
-              onClick={isGguf ? () => setSelectedRepo(m.model_id) : undefined}
+              onClick={ready ? () => setSelectedRepo(m.model_id) : undefined}
               className={`min-w-0 border p-3 rounded-lg bg-secondary/40 space-y-1.5 ${
-                isGguf ? 'cursor-pointer hover:border-primary transition-colors' : ''
+                ready ? 'cursor-pointer hover:border-primary transition-colors' : ''
               }`}
             >
               <div className="flex items-start gap-2">
                 <Avatar url={m.avatar_url} owner={m.author || m.model_id} />
-                {/* gguf dışında dosya listesi açılmaz: başlık düğme değil */}
+                {/* motoru olmayan türde dosya listesi açılmaz: başlık düğme değil */}
                 <Title className="flex-1 min-w-0 text-left text-sm font-bold break-words [overflow-wrap:anywhere]">
                   {m.model_id}
                 </Title>
@@ -413,9 +420,11 @@ export default function GGUFHub() {
                 {!isGguf && (
                   <>
                     <span className="text-xs px-1.5 py-0.5 border rounded">{current?.name}</span>
-                    <span title={current?.reason} className="text-xs px-1.5 py-0.5 border rounded text-danger">
-                      {t('gh.unsupported')}
-                    </span>
+                    {!ready && (
+                      <span title={current?.reason} className="text-xs px-1.5 py-0.5 border rounded text-danger">
+                        {t('gh.unsupported')}
+                      </span>
+                    )}
                   </>
                 )}
                 {m.tags?.slice(0, 3).map((tag) => <TagChip key={tag} tag={tag} />)}
@@ -455,11 +464,11 @@ export default function GGUFHub() {
               onPause={() => act(() => ggufApi.pauseDownload(d.download_id))}
               onResume={() => start(d.model_id, d.filename)}
               onCancel={() =>
-                window.confirm(t('gh.confirmCancel', { name: d.filename })) && act(() => ggufApi.cancelDownload(d.download_id))
+                window.confirm(t('gh.confirmCancel', { name: rowName(d) })) && act(() => ggufApi.cancelDownload(d.download_id))
               }
               onDismiss={() =>
                 // başarısız indirmeyi kaldırmak yarım dosyayı da siler
-                (d.status !== 'failed' || window.confirm(t('gh.confirmDismiss', { name: d.filename }))) &&
+                (d.status !== 'failed' || window.confirm(t('gh.confirmDismiss', { name: rowName(d) }))) &&
                 act(() => ggufApi.dismissDownload(d.download_id))
               }
             />
@@ -492,6 +501,18 @@ export default function GGUFHub() {
                 <p className="text-danger">{repo.error}</p>
               ) : !files ? (
                 <p className="text-muted-foreground">{t('common.loading')}</p>
+              ) : !isGguf ? (
+                files.repo && (
+                  <div className="space-y-2 p-2 bg-secondary/40 rounded">
+                    <div className="text-xs text-muted-foreground">
+                      {(files.repo.size / 1e9).toFixed(1)} GB · {t('gh.repoFiles', { n: files.repo.files })}
+                    </div>
+                    {!files.repo.fits && <p className="text-xs text-danger font-medium">{t('gh.noMemory')}</p>}
+                    {files.repo.reason
+                      ? <p className="text-xs text-warning">{files.repo.reason}</p>
+                      : downloadButton('config.json', t('gh.download'))}
+                  </div>
+                )
               ) : (
                 <>
                   <h4 className="text-sm font-medium">{t('gh.standalone')}</h4>

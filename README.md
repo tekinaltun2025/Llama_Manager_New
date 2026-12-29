@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 1.0.44** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.45** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Advanced start |
 |---|---|
@@ -42,8 +42,8 @@ page for the whole box, no Ollama, no re-packaging of inference.
 | **Home** | CPU/GPU/RAM tiles, memory bar, loaded models with live and peak tokens/s, speed and daily token charts, API addresses |
 | **Farm** | One page for a whole local "model farm": start/stop cards for llama-swap models, speech (STT/TTS) and ComfyUI services, a per-card model picker, a stacked memory bar showing what holds the RAM, a free-memory check before every start (the estimate is shown on closed cards), an optional "restart if it drops" switch per chat model that has no idle timeout, and one-click layouts (daily, deep review, media, stop all); Save stores the models that are open now in a layout and Start brings the same set back. Models started in Advanced start show up on their card and can be stopped from there |
 | **Advanced start** | Start/stop/restart any `.gguf` with full flag control (`n_ctx`, `n_gpu_layers`, `n_batch`, flash-attn, mlock, mmproj, LoRA…), command preview before launch, saved launch presets (apply/save/delete), a memory estimate (file size and context) and a free-memory check before every start. With systemd, models run as separate `llama-runner-<port>` user units and survive a panel restart |
-| **GGUF Hub** | See the most-downloaded GGUF repos on Hugging Face or search by name (with direct links), download single or sharded GGUF with progress/pause/cancel. Free disk space is checked first; the download list survives a panel restart and unfinished ones can be resumed |
-| **Playground** | Streaming chat (SSE) against any loaded model, including ready Farm/NPU models, reasoning (`reasoning_content`) in a collapsible panel, per-request sampling, thinking on/off. Compare mode sends the same prompt to two models in parallel — tokens/s, prompt tokens/s, elapsed time, answer similarity, speedup winner |
+| **GGUF Hub** | See the most-downloaded GGUF repos on Hugging Face or search by name (with direct links), download single or sharded GGUF with progress/pause/cancel. Free disk space is checked first; the download list survives a panel restart and unfinished ones can be resumed. With vLLM installed, Safetensors, AWQ and GPTQ repositories can be downloaded whole and opened from the Farm page |
+| **Playground** | Streaming chat (SSE) against any loaded model, including ready Farm/NPU/vLLM models, reasoning (`reasoning_content`) in a collapsible panel, per-request sampling, thinking on/off. Compare mode sends the same prompt to two models in parallel — tokens/s, prompt tokens/s, elapsed time, answer similarity, speedup winner |
 | **Quantize & Bench** | `llama-quantize` jobs and `llama-bench` runs as background jobs with live output, cancel, device list. An existing file is never overwritten and a cancelled job leaves no partial file |
 | **Telemetry** | CPU, RAM, GPU util/temperature and VRAM (or UMA/GTT on APUs) over WebSocket |
 | **Live terminal** | `llama-server` stdout/stderr streamed into a drawer, per process |

@@ -25,8 +25,8 @@ class CompareRequest(BaseModel):
     model_a: str
     model_b: str
     # runner: Runner Control (auto_load açıksa gerekirse yüklenir); farm/npu: yalnızca hazırsa kullanılır
-    source_a: Literal["runner", "farm", "npu"] = "runner"
-    source_b: Literal["runner", "farm", "npu"] = "runner"
+    source_a: Literal["runner", "farm", "npu", "vllm"] = "runner"
+    source_b: Literal["runner", "farm", "npu", "vllm"] = "runner"
     prompt: str
     n_predict: int = 128
     temperature: float = 0.7

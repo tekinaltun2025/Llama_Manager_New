@@ -20,7 +20,7 @@ from app.config import settings
 from app.i18n import L
 from app.services.gguf_metadata import find_mmproj, is_listable_model
 from app.services.hardware_monitor import hardware_monitor
-from app.services import gufo_models, manual, memory, model_links, user_settings
+from app.services import gufo_models, manual, memory, model_links, user_settings, vllm
 from app.models.schemas import ModelStatus
 from app.services.process_manager import process_manager
 
@@ -66,6 +66,12 @@ def _denetle(d: dict):
     port(npu.get("port"), "npu.port")
     for k in ("unit", "state_file", "device", "flm"):
         metin(npu.get(k), f"npu.{k}")
+    v = d.get("vllm")
+    if v is not None:
+        gerek(isinstance(v, dict), "vllm must be an object")
+        port(v.get("port"), "vllm.port")
+        for k in ("unit", "bin", "models_dir", "state_file"):
+            metin(v.get(k), f"vllm.{k}")
     gufo = d.get("gufo")
     if gufo is not None:
         gerek(isinstance(gufo, dict), "gufo must be an object")
@@ -127,6 +133,8 @@ def _yollari_ac(d: dict) -> dict:
     d["farm_config"] = e(d["farm_config"])
     d["stt"].update(env=e(d["stt"]["env"]), default=e(d["stt"]["default"]), dirs=[e(x) for x in d["stt"]["dirs"]])
     d["npu"].update(state_file=e(d["npu"]["state_file"]), flm=e(d["npu"]["flm"]))
+    if d.get("vllm"):
+        d["vllm"].update({k: e(d["vllm"][k]) for k in ("bin", "models_dir", "state_file")})
     if d.get("gufo"):
         d["gufo"].update(bin=e(d["gufo"]["bin"]), state_file=e(d["gufo"]["state_file"]), dirs=[e(x) for x in d["gufo"]["dirs"]])
     return d
@@ -148,6 +156,7 @@ def load_definitions(path: str = "") -> tuple:
 
 
 DEFS, DEFS_HATA = load_definitions(settings.FARM_DEFINITIONS_FILE)
+vllm.CFG = DEFS.get("vllm")
 SWAP = DEFS["swap_url"]
 FARM_CONFIG = DEFS["farm_config"]
 STT_PORT = DEFS["stt"]["port"]
@@ -164,6 +173,7 @@ NPU_PORT = DEFS["npu"]["port"]
 RELOAD_BEKLE = 3  # config.yaml yazılınca llama-swap'ın (-watch-config) yeniden yüklemesi beklenir (sn)
 _npu_cache = None  # (zaman, {etiket: footprint}) ya da (zaman, None): flm list başarısız
 _npu_beklenen = False  # panelden başlatıldı, Durdur denmedi (--collect: çöken birim "failed" kalmaz)
+_vllm_beklenen = False  # aynısı vLLM birimi için
 
 # id -> ((ad_en, ad_tr), (açıklama_en, açıklama_tr), tür, birim). tür: model | unit | stt
 ITEMS = {i["id"]: (_iki_dil(i["name"], ""), _iki_dil(i["description"], ""), i["type"], i.get("unit", ""))
@@ -338,7 +348,7 @@ async def _bekleyen_gb(haric=()) -> float:
                 toplam += max(0, process_manager._need_gb(p.model_path, p.params) - (_rss_gb([p.pid] if p.pid else [], ozel=True) or 0))
             except OSError:
                 pass
-    return toplam + await _npu_bekleyen_gb()
+    return toplam + await _npu_bekleyen_gb() + (0 if "vllm" in haric else await _vllm_bekleyen_gb())
 
 
 async def _npu_bekleyen_gb() -> float:
@@ -349,6 +359,15 @@ async def _npu_bekleyen_gb() -> float:
     info = await _npu_info()
     if info["durum"] != "yukleniyor":
         return 0.0
+    return max(0.0, (info["footprint_gb"] or 0) - (_rss_gb([pid] if pid else [], ozel=True) or 0))
+
+
+async def _vllm_bekleyen_gb() -> float:
+    """Yüklenen vLLM modelinin daha ayırmadığı bellek."""
+    info = await _vllm_info()
+    if not info or info["durum"] != "yukleniyor" or info["birim"] == "deactivating":
+        return 0.0
+    _, pid = await _unit(vllm.CFG["unit"])
     return max(0.0, (info["footprint_gb"] or 0) - (_rss_gb([pid] if pid else [], ozel=True) or 0))
 
 
@@ -600,7 +619,7 @@ async def _item_status(id_: str, running: dict) -> dict:
 @router.get("/status")
 async def status():
     running = await _swap_running()
-    items, npu = await asyncio.gather(asyncio.gather(*(_item_status(i, running) for i in ITEMS)), _npu_info())
+    items, npu, v = await asyncio.gather(asyncio.gather(*(_item_status(i, running) for i in ITEMS)), _npu_info(), _vllm_info())
     eslesen = {o["runner_id"] for o in items if "runner_id" in o}
     runner = [{"id": p.model_name, "ad": _ad(p.model_name), "port": p.port,
                "durum": _runner_durum(p),
@@ -620,13 +639,14 @@ async def status():
         acik = [(f"runner:{o['runner_id']}" if "runner_id" in o and o["id"] not in running else o["id"], o["ad"], o["bellek_gb"])
                 for o in items if o["durum"] != "kapali" and o["bellek_gb"]]
         acik += [("npu", npu["ad"], npu["bellek_gb"])] if npu["bellek_gb"] else []
+        acik += [("vllm", v["ad"], v["bellek_gb"])] if v and v["bellek_gb"] else []
         acik += [(f"runner:{r['id']}", r["ad"], r["bellek_gb"]) for r in runner if r["bellek_gb"]]
         sistem = max(0, bellek["toplam_gb"] - bellek["bos_gb"] - sum(g for *_, g in acik))
         bellek["dilimler"] = [{"id": i, "ad": a, "gb": round(g, 1)} for i, a, g in
                               [("system", L("System and apps", "Sistem ve uygulamalar"), sistem)] + acik
                               + [("free", L("Free", "Boş"), bellek["bos_gb"])]]
     kayitlar = user_settings.load(PRESETS)["saved_modes"]
-    return {"ogeler": items, "npu": npu, "runner": runner, "bellek": bellek, "modeller": _modeller(),
+    return {"ogeler": items, "npu": npu, "vllm": v, "runner": runner, "bellek": bellek, "modeller": _modeller(),
             "gufo_modeller": [{"dosya": m["dosya"], "ad": m["ad"], "harici": any(map(model_links.is_external, m["dosyalar"]))}
                               for m in gufo_models.MODELLER],
             "duzenler": [{"ad": k, "baslik": L(*a), "not": L(*n), "kaydedilebilir": k not in TUMUNU_KAPAT,
@@ -824,6 +844,8 @@ async def _unload(model_name: str):
 
 
 def _kart_adi(id_: str) -> str:
+    if id_ == "vllm":
+        return L("Safetensors model", "Safetensors modeli")
     return L("NPU model", "NPU modeli") if id_ == "npu" else L(*ITEMS[id_][0]) if id_ in ITEMS else id_
 
 
@@ -833,7 +855,7 @@ def _kayit_etiketi(e: dict) -> str:
         return _kart_adi(id_)
     if id_ == GUFO_ID:
         model = next((m["ad"] for m in gufo_models.MODELLER if m["dosya"] == model), _ad(model))
-    elif id_ != "npu":
+    elif id_ not in ("npu", "vllm"):
         model = _ad(model).removesuffix(".bin")
     return f"{_kart_adi(id_)}: {model}"
 
@@ -863,6 +885,9 @@ async def preset_save(ad: str):
         npu = await _npu_info()
         if npu["durum"] in ("acik", "yukleniyor") and npu["birim"] != "deactivating":
             kayit.append({"id": "npu", "model": await _npu_model() or npu["model"]})
+        v = await _vllm_info()
+        if v and v["durum"] in ("acik", "yukleniyor") and v["birim"] != "deactivating":
+            kayit.append({"id": "vllm", "model": v["model"]})
         if not kayit:
             raise HTTPException(status_code=400, detail=L("Start the models you want first, then save.",
                                                           "Önce istediğin modelleri başlat, sonra kaydet."))
@@ -876,6 +901,7 @@ async def _kayitli_baslat(ad: str, kayit: list):
     _durdurulan.clear()  # buradan sonra basılan Durdur, düzenin başlatmasını iptal eder
     istenen = {e["id"]: e["model"] for e in kayit}
     npu_var, npu_model = "npu" in istenen, istenen.pop("npu", None)
+    vllm_var, vllm_model = "vllm" in istenen, istenen.pop("vllm", None)
     running = await _swap_running()
     st = {i: await _item_status(i, running) for i in ITEMS}
     # model kartı yalnızca llama-swap'ta açıksa dolu: Runner Control'de açık olan yine de başlatılır
@@ -921,6 +947,20 @@ async def _kayitli_baslat(ad: str, kayit: list):
             if npu["birim"] == "deactivating":
                 yok("npu", npu_model, L("It is still stopping, try again. ", "Hâlâ duruyor, tekrar dene. "))
 
+    v = await _vllm_info()
+    vllm_acik = bool(v) and v["durum"] in ("acik", "yukleniyor") and v["birim"] != "deactivating"
+    vllm_basla, vllm_gb = False, None
+    if vllm_var:
+        vllm_basla = not vllm_acik or v["model"] != vllm_model
+        if vllm_basla:
+            bayt = vllm.models().get(vllm_model) if v else None
+            if bayt is None:
+                yok("vllm", vllm_model)
+            if v["birim"] == "deactivating":
+                yok("vllm", vllm_model, L("It is still stopping, try again. ", "Hâlâ duruyor, tekrar dene. "))
+            vllm_gb = vllm.need_gb(bayt)
+    vllm_kapat = vllm_acik and (vllm_basla or not vllm_var)
+
     # config.yaml yazılırsa llama-swap açık bütün modellerini kapatır
     yaz = any(i != GUFO_ID and ITEMS[i][2] == "model" for i in degisen)
     basla = [i for i in ITEMS if i in istenen and (
@@ -943,18 +983,24 @@ async def _kayitli_baslat(ad: str, kayit: list):
             yok(i, istenen[i], f"{e.detail} " if isinstance(e, HTTPException) else "")
     if npu_basla:
         gerekli += npu_gb
+    if vllm_basla:
+        gerekli += vllm_gb
     if gerekli:
         # Runner süreciyle paylaşılan kartın belleği boşalacak sayılmaz
         bos = _bos_gb() + sum(st[i]["bellek_gb"] or 0 for i in set(kapat) | set(basla)
                               if i in dolu and "runner_id" not in st[i])
         if npu_acik and (npu_basla or not npu_var):
             bos += npu["bellek_gb"] or 0
-        memory.kontrol(gerekli, bos - await _bekleyen_gb(set(kapat) | set(basla)))
+        if vllm_kapat:
+            bos += v["bellek_gb"] or 0
+        memory.kontrol(gerekli, bos - await _bekleyen_gb(set(kapat) | set(basla) | ({"vllm"} if vllm_kapat else set())))
 
     for i in kapat:
         await _stop(i)
     if not npu_var or (npu_basla and npu_acik):
         await _npu_stop()
+    if not vllm_var or vllm_kapat:
+        await _vllm_stop()
     for i in basla:
         if i not in degisen:
             continue
@@ -991,6 +1037,8 @@ async def _kayitli_baslat(ad: str, kayit: list):
             except OSError:
                 raise HTTPException(status_code=502, detail=L("Model selection could not be saved.", "Model seçimi kaydedilemedi."))
         await _npu_calistir(npu_model, npu_gb, npu["durum"] == "hata")
+    if vllm_basla and "vllm" not in _durdurulan:
+        await _vllm_calistir(vllm_model, vllm_gb, v["durum"] == "hata")
     return {"durum": "tamam", "duzen": ad}
 
 
@@ -1033,6 +1081,11 @@ async def _preset(ad: str, basla: list):
             await _npu_stop()
         except Exception:
             hata.append(L("NPU model", "NPU modeli"))
+        _durdurulan.add("vllm")
+        try:
+            await _vllm_stop()
+        except Exception:
+            hata.append(_kart_adi("vllm"))
         for p in list(process_manager.get_all_processes()):
             if getattr(p, "unit", None):
                 continue  # ayrı systemd biriminde: yalnızca açık Durdur ile kapanır
@@ -1144,6 +1197,95 @@ async def _npu_model() -> Optional[str]:
         return None
 
 
+async def _vllm_served() -> Optional[str]:
+    """vLLM'in yanıt verdiği model adı; hazır değilse None."""
+    try:
+        async with httpx.AsyncClient(timeout=2, trust_env=False) as c:
+            r = await c.get(f"http://127.0.0.1:{vllm.CFG['port']}/v1/models")
+            return r.json()["data"][0]["id"] if r.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+async def _vllm_info() -> Optional[dict]:
+    """Safetensors kartı; motor yoksa None."""
+    m = vllm.motor()
+    if not m:
+        return None
+    modeller = vllm.models()
+    try:
+        with open(m["state_file"], encoding="utf-8") as f:
+            model = json.load(f)["model"]
+    except (OSError, ValueError, KeyError, TypeError):
+        model = None
+    if not isinstance(model, str) or model not in modeller:
+        model = next(iter(modeller), None)
+    active, pid = await _unit(m["unit"])
+    durum = {"active": "acik", "activating": "yukleniyor", "deactivating": "yukleniyor", "failed": "hata"}.get(active, "kapali")
+    if durum == "acik":
+        calisan = await _vllm_served()
+        durum, model = ("acik", calisan) if calisan else ("yukleniyor", model)
+    if durum == "kapali" and _vllm_beklenen:
+        durum = "hata"
+    bayt = modeller.get(model)
+    return {
+        "id": "vllm", "ad": _kart_adi("vllm"),
+        "aciklama": L("Opens Safetensors, AWQ and GPTQ models with vLLM on the graphics card",
+                      "Safetensors, AWQ ve GPTQ modellerini vLLM ile ekran kartında açar"),
+        "durum": durum, "birim": active, "uygun": True, "neden": None, "model": model,
+        "hata": (await _unit_hatasi(m["unit"]) if active == "failed" else
+                 L("Safetensors model stopped unexpectedly. See the log.", "Safetensors modeli beklenmedik biçimde durdu. Kayda bak."))
+                if durum == "hata" else None,
+        "modeller": [{"ad": a, "harici": model_links.is_external(os.path.join(m["models_dir"], a))} for a in modeller],
+        "footprint_gb": None if bayt is None else vllm.need_gb(bayt),
+        "adres": f"http://127.0.0.1:{m['port']}/v1",
+        "bellek_gb": _rss_gb([pid] if pid else []) if durum in ("acik", "yukleniyor") else None,
+    }
+
+
+async def _vllm_stop():
+    global _vllm_beklenen
+    _vllm_beklenen = False
+    m = vllm.motor()
+    if not m or (await _unit(m["unit"]))[0] in ("", "inactive"):
+        return
+    rc, _ = await _exec(*SYSTEMCTL, "stop", m["unit"])
+    if rc != 0:
+        raise HTTPException(status_code=502, detail=L("Service could not be stopped: Safetensors model",
+                                                      "Servis durdurulamadı: Safetensors modeli"))
+
+
+async def _vllm_model() -> Optional[str]:
+    """Çalışan ve hazır vLLM modeli; birim kapalıysa porttaki başka bir sunucuya bakılmaz."""
+    m = vllm.motor()
+    if not m or (await _unit(m["unit"]))[0] != "active":
+        return None
+    return await _vllm_served()
+
+
+def _vllm_yaz(model: str):
+    yol = vllm.CFG["state_file"]
+    with open(yol + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"model": model}, f)
+    os.replace(yol + ".tmp", yol)
+
+
+async def _vllm_calistir(model: str, gerekli: float, hatali: bool):
+    """vLLM birimini açar. Denetimleri (bellek dahil) ve başlatma kilidini çağıran yapar."""
+    global _vllm_beklenen
+    if hatali:
+        await _exec(*SYSTEMCTL, "reset-failed", vllm.CFG["unit"])
+    try:
+        _vllm_yaz(model)  # yüklenirken kart ve kayıtlı düzen hangi model olduğunu bilsin
+    except OSError:
+        raise HTTPException(status_code=502, detail=L("Model selection could not be saved.", "Model seçimi kaydedilemedi."))
+    rc, _ = await _exec(*vllm.komut(model, gerekli))
+    if rc != 0:
+        raise HTTPException(status_code=502, detail=L("Service could not be started: Safetensors model",
+                                                      "Servis başlatılamadı: Safetensors modeli"))
+    _vllm_beklenen = True
+
+
 async def chat_targets() -> list:
     """Şu an hazır, sohbet edilebilen çiftlik ve NPU modelleri. Hiçbir modeli başlatmaz."""
     out = [{"source": "farm", "model": m, "label": L(*ITEMS[m][0]) if m in ITEMS else m}
@@ -1151,6 +1293,9 @@ async def chat_targets() -> list:
     npu = await _npu_model()
     if npu:
         out.append({"source": "npu", "model": npu, "label": f"{L('NPU model', 'NPU modeli')} · {npu}"})
+    v = await _vllm_model()
+    if v:
+        out.append({"source": "vllm", "model": v, "label": f"{_kart_adi('vllm')} · {v}"})
     return out
 
 
@@ -1161,6 +1306,8 @@ async def chat_url(source: str, model: str) -> str:
         return SWAP + "/v1/chat/completions"
     if source == "npu" and model and await _npu_model() == model:
         return f"http://127.0.0.1:{NPU_PORT}/v1/chat/completions"
+    if source == "vllm" and model and await _vllm_model() == model:
+        return f"http://127.0.0.1:{vllm.CFG['port']}/v1/chat/completions"
     raise HTTPException(status_code=409, detail=L(
         f"'{model}' is not running or not ready. Start it on the Farm page first.",
         f"'{model}' çalışmıyor ya da hazır değil. Önce Çiftlik sayfasından başlat."))
@@ -1174,6 +1321,9 @@ async def connect_targets() -> list:
     npu = await _npu_model()
     if npu:
         out.append({"source": "npu", "model": npu, "host": "127.0.0.1", "port": NPU_PORT})
+    v = await _vllm_model()
+    if v:
+        out.append({"source": "vllm", "model": v, "host": "127.0.0.1", "port": vllm.CFG["port"]})
     return out
 
 
@@ -1189,6 +1339,9 @@ async def addresses() -> list:
     npu = await _npu_info()
     if npu["model"]:
         out.append({"id": "npu", "ad": npu["ad"], "url": npu["adres"], "model": npu["model"], "acik": npu["durum"] == "acik"})
+    v = await _vllm_info()
+    if v and v["model"]:
+        out.append({"id": "vllm", "ad": v["ad"], "url": v["adres"], "model": v["model"], "acik": v["durum"] == "acik"})
     for i, (ad, _, tur, _) in ITEMS.items():
         url = f"http://127.0.0.1:{STT_PORT}/inference" if tur == "stt" else DENE.get(i, {}).get("url") or URLLER.get(i)
         if tur != "model" and url:
@@ -1215,7 +1368,8 @@ async def apply_startup_preset() -> Optional[str]:
     running = await _swap_running()
     ogeler = [await _item_status(i, running) for i in ITEMS]
     if (running or process_manager.get_all_processes() or any(o["durum"] not in ("kapali", "hata") for o in ogeler)
-            or (await _unit(NPU_UNIT))[0] not in ("", "inactive", "failed")):
+            or (await _unit(NPU_UNIT))[0] not in ("", "inactive", "failed")
+            or (vllm.motor() and (await _unit(vllm.CFG["unit"]))[0] not in ("", "inactive", "failed"))):
         print(f"Startup preset '{ad}' skipped: something is already running.")
         return "skipped"
     try:
@@ -1232,6 +1386,8 @@ async def item_log(id_: str):
     """Kartın son ~50 kayıt satırı (salt okunur). Birim adı istemciden değil, sunucu tanımlarından gelir."""
     if id_ == "npu":
         unit = NPU_UNIT
+    elif id_ == "vllm" and vllm.motor():
+        unit = vllm.CFG["unit"]
     else:
         _known(ITEMS, id_)
         tur, unit = ITEMS[id_][2], ITEMS[id_][3]
@@ -1373,6 +1529,49 @@ def _npu_yaz(model: str):
     os.replace(NPU_JSON + ".tmp", NPU_JSON)
     global _npu_cache
     _npu_cache = None
+
+
+@router.post("/vllm/start")
+async def vllm_start():
+    async with _basla_kilidi:
+        info = await _vllm_info()
+        if not info:
+            raise HTTPException(status_code=409, detail=L("vLLM not found.", "vLLM bulunamadı."))
+        if not info["model"]:
+            raise HTTPException(status_code=409, detail=L("No model downloaded.", "Model indirilmemiş."))
+        if info["birim"] == "deactivating":
+            raise HTTPException(status_code=409, detail=L("Safetensors model is stopping, try again in a moment.",
+                                                          "Safetensors modeli duruyor, birazdan tekrar dene."))
+        if info["durum"] not in ("kapali", "hata"):
+            return {"durum": "tamam"}
+        gerekli = info["footprint_gb"]
+        if gerekli is None:
+            raise HTTPException(status_code=409, detail=L("Model is not in the list", "Model listede yok"))
+        memory.kontrol(gerekli, _bos_gb() - await _bekleyen_gb())
+        await _vllm_calistir(info["model"], gerekli, info["durum"] == "hata")
+        return {"durum": "tamam"}
+
+
+@router.post("/vllm/stop")
+async def vllm_stop():
+    _durdurulan.add("vllm")
+    await _vllm_stop()
+    return {"durum": "tamam"}
+
+
+@router.post("/vllm/model")
+async def vllm_set_model(govde: dict = Body(...)):
+    info = await _vllm_info()
+    if info and info["durum"] not in ("kapali", "hata"):
+        raise HTTPException(status_code=409, detail=L("Stop the Safetensors model before changing it.",
+                                                      "Değiştirmeden önce Safetensors modelini durdur."))
+    if not info or govde.get("model") not in [m["ad"] for m in info["modeller"]]:
+        raise HTTPException(status_code=400, detail=L("Model is not in the list", "Model listede yok"))
+    try:
+        _vllm_yaz(govde["model"])
+    except OSError:
+        raise HTTPException(status_code=502, detail=L("Model selection could not be saved.", "Model seçimi kaydedilemedi."))
+    return {"durum": "tamam"}
 
 
 @router.post("/{id_}/start")

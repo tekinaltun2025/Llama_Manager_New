@@ -15,6 +15,13 @@
     "device": "/dev/accel/accel0",
     "flm": "/var/cache/lemonade/bin/flm/npu/flm"
   },
+  "vllm": {
+    "unit": "model-farm-vllm.service",
+    "port": 8091,
+    "bin": "~/Documents/Model_Farm/vllm/venv/bin/vllm",
+    "models_dir": "~/Documents/Model_Farm/vllm/models",
+    "state_file": "~/Documents/Model_Farm/vllm.json"
+  },
   "gufo": {
     "bin": "~/Documents/Model_Farm/gufo/gufo-v0.45.0-linux-x86_64/bin/gufo",
     "state_file": "~/Documents/Model_Farm/gufo/model.args",

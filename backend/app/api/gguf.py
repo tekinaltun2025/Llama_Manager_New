@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.config import settings
-from app.services import model_links
+from app.services import model_links, vllm
 from app.services.formats import FORMATS, list_formats
 from app.services.gguf_metadata import read_gguf_metadata, detect_mmproj, detect_lora_adapters, is_listable_model
 from app.services.hf_downloader import DiskFull, hf_downloader
@@ -39,6 +39,7 @@ class HFSearchResponse(BaseModel):
 class RepoFilesResponse(BaseModel):
     standalone: List[Dict[str, Any]]
     split_groups: List[Dict[str, Any]]
+    repo: Optional[Dict[str, Any]] = None  # yalnızca vLLM türlerinde: tüm depo
 
 
 class DownloadRequest(BaseModel):
@@ -179,23 +180,45 @@ async def search_hf_models(req: HFSearchRequest):
     return HFSearchResponse(models=models, has_more=has_more, next_offset=next_offset)
 
 
-@router.get("/hf/repo/{model_id:path}", response_model=RepoFilesResponse)
-async def list_repo_files(model_id: str):
+async def _repo(model_id: str) -> dict:
+    try:
+        return await hf_downloader.repo(model_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=L(f"Could not list the repository files: {e}",
+                                                      f"Depo dosyaları listelenemedi: {e}"))
+
+
+@router.get("/hf/repo/{model_id:path}", response_model=RepoFilesResponse, response_model_exclude_unset=True)
+async def list_repo_files(model_id: str, format: str = "gguf"):
     """List .gguf files in a HF repo, detecting split/sharded groups."""
     try:
         files = await asyncio.to_thread(hf_downloader.list_repo_gguf_files, model_id)
     except Exception as e:
         raise HTTPException(status_code=502, detail=L(f"Could not list the repository files: {e}",
                                                       f"Depo dosyaları listelenemedi: {e}"))
+    if format in vllm.FORMATS and vllm.motor():
+        repo = await _repo(model_id)
+        files["repo"] = {**repo, "files": len(repo["files"])}
     return RepoFilesResponse(**files)
 
 
 @router.post("/download", response_model=DownloadResponse)
 async def start_download(req: DownloadRequest):
     """Start downloading a GGUF file (all parts of a split model) from Hugging Face."""
+    files = None
+    if req.filename == "config.json":  # tüm depo (vLLM)
+        if not vllm.motor():
+            raise HTTPException(status_code=409, detail=L("Unsupported software: this panel has no engine for it yet",
+                                                          "Desteklenmeyen yazılım: bu panelde motoru henüz yok"))
+        repo = await _repo(req.model_id)
+        if repo["reason"]:
+            raise HTTPException(status_code=409, detail=repo["reason"])
+        files = repo["files"]
     try:
-        await hf_downloader.check_space(req.model_id, req.filename)
-        download_id = hf_downloader.start_download(req.model_id, req.filename)
+        await hf_downloader.check_space(req.model_id, req.filename, files)
+        download_id = hf_downloader.start_download(req.model_id, req.filename, files)
     except DiskFull as e:
         raise HTTPException(status_code=507, detail=str(e))
     except FileExistsError as e:

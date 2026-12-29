@@ -2,6 +2,11 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.45 — 2026-12-29
+### Added
+- GGUF Hub: Safetensors, AWQ and GPTQ models can be downloaded (the whole repository, into its own folder) when vLLM is installed.
+- Farm page: new "Safetensors model" card that opens those models with vLLM on the graphics card. Daily, Deep dive and Media mode save and restore it too.
+
 ## 1.0.44 — 2026-12-29
 ### Added
 - Model lists on the Farm, Advanced start, Quantize & Bench and Settings pages show where each model is stored: 💻 this computer, 🔌 external disk.

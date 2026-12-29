@@ -47,7 +47,7 @@ function Resources() {
   );
 }
 
-// Açık ve yüklenen modeller: çiftlik kartları, NPU ve Runner süreçleri
+// Açık ve yüklenen modeller: çiftlik kartları, NPU, vLLM ve Runner süreçleri
 function loadedModels(farm, live) {
   const open = (o) => o.durum === 'acik' || o.durum === 'yukleniyor';
   const file = (m) => m?.replace(/(-\d{5}-of-\d{5})?\.(gguf|bin)$/, '');
@@ -60,8 +60,9 @@ function loadedModels(farm, live) {
     // aynı model hem çiftlikte hem Runner'da açıksa ikinci süreç ayrı satır
     if (id === o.id && runner && live[runner]) rows.push({ ...row, id: runner, ad: live[runner].ad, gb: null, loading: false });
   }
-  const npu = farm.npu;
-  if (npu && open(npu)) rows.push({ id: 'npu', ad: npu.ad, dosya: npu.model, gb: npu.bellek_gb, loading: npu.durum === 'yukleniyor' });
+  for (const n of [farm.npu, farm.vllm]) {
+    if (n && open(n)) rows.push({ id: n.id, ad: n.ad, dosya: n.model, gb: n.bellek_gb, loading: n.durum === 'yukleniyor' });
+  }
   for (const r of farm.runner.filter(open))
     rows.push({ id: `runner:${r.id}`, ad: r.ad, dosya: file(r.id), gb: r.bellek_gb, loading: r.durum === 'yukleniyor' });
   return rows;

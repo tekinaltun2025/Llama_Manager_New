@@ -3,6 +3,7 @@ import glob
 import platform
 
 from app.i18n import L
+from app.services import vllm
 
 DRM_VENDORS = "/sys/class/drm/card*/device/vendor"
 CPUINFO = "/proc/cpuinfo"
@@ -67,7 +68,7 @@ def list_formats() -> list:
         ok, what = needs[need] if need else (True, "")
         if not ok:
             status, reason = "hardware", L(f"Unsupported hardware: needs {what}", f"Desteklenmeyen donanım: {what} gerekir")
-        elif fid != "gguf":
+        elif fid != "gguf" and not (fid in vllm.FORMATS and vllm.motor()):
             status, reason = "software", L("Unsupported software: this panel has no engine for it yet",
                                            "Desteklenmeyen yazılım: bu panelde motoru henüz yok")
         else:

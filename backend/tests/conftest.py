@@ -4,7 +4,7 @@ import pytest
 
 from app.api import farm
 from app.config import settings
-from app.services import manual, usage, user_settings
+from app.services import manual, usage, user_settings, vllm
 
 
 @pytest.fixture(autouse=True)
@@ -19,6 +19,7 @@ def _settings_file(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "MODEL_SOURCE_DIRS", "")  # gerçek LM Studio klasörü taranmaz
     monkeypatch.setattr(farm, "_basla_kilidi", asyncio.Lock())  # her test kendi olay döngüsünde
     farm._durduruluyor.clear()
+    monkeypatch.setattr(vllm, "CFG", None)  # gerçek vLLM kurulumu, birimi ve portu testlere karışmasın
 
     async def npu_yok():
         return 0.0

@@ -19,7 +19,7 @@ from huggingface_hub.utils import HfHubHTTPError, build_hf_headers
 
 from app.config import settings
 from app.i18n import L
-from app.services import user_settings
+from app.services import user_settings, vllm
 from app.services.gguf_metadata import _base, is_listable_model
 
 FIT_RAM_SHARE = 0.75  # gerisi sistem, uygulamalar ve bağlam için
@@ -31,10 +31,22 @@ HF_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}")  # org ya da kullanıc�
 AVATAR_BUDGET = 4  # aramanın logolar için en çok beklediği süre (sn)
 
 
+def _root(filename: str) -> str:
+    """.gguf modeller klasörüne, gerisi (tüm depo indirmeleri) vLLM model klasörüne iner."""
+    return settings.MODELS_DIR if filename.lower().endswith(".gguf") else (vllm.CFG or {}).get("models_dir", "")
+
+
 def _dest(model_id: str, filename: str) -> str:
-    """Modeller klasörünün üst düzeyindeki hedef; uzantı küçük harf (Çiftlik yalnızca .gguf listeler).
+    """.gguf: modeller klasörünün üst düzeyi; uzantı küçük harf (Çiftlik yalnızca .gguf listeler).
+    Öteki dosyalar: deponun kendi klasörü (org__ad).
 
     mmproj adları geneldir (mmproj-F16.gguf); başka modele bağlanmasın diye depo adı öne eklenir."""
+    if not filename.lower().endswith(".gguf"):
+        root = _root(filename)
+        if not root:  # motor ayarı kaldırılmış: göreli yola yazılmasın
+            raise ValueError(L("Unsupported software: this panel has no engine for it yet",
+                               "Desteklenmeyen yazılım: bu panelde motoru henüz yok"))
+        return os.path.join(root, model_id.replace("/", "__"), os.path.basename(filename))
     name = os.path.basename(filename)[:-5]
     repo = re.sub(r"-GGUF$", "", model_id.split("/")[-1], flags=re.I)
     before, mm, _ = name.lower().partition("mmproj")
@@ -45,8 +57,8 @@ def _dest(model_id: str, filename: str) -> str:
 
 
 def _taken(path: str) -> str:
-    return L(f"Already in the models folder: {os.path.basename(path)}",
-             f"Modeller klasöründe zaten var: {os.path.basename(path)}")
+    name = os.path.basename(path if path.endswith(".gguf") else os.path.dirname(path))
+    return L(f"Already in the models folder: {name}", f"Modeller klasöründe zaten var: {name}")
 
 
 def _size(path: str) -> int:
@@ -332,10 +344,42 @@ class HFDownloader:
         }
 
     @staticmethod
-    def _files(model_id: str, filename: str) -> list:
-        """Depodaki dosya adları (parçalıysa tüm parçalar). ValueError: geçersiz ad."""
-        if (not re.fullmatch(r"[\w.-]+(/[\w.-]+)?", model_id) or not filename.lower().endswith(".gguf")
-                or filename.startswith("/") or ".." in filename.split("/") or ".." in model_id
+    def _valid_id(model_id: str) -> bool:
+        return bool(re.fullmatch(r"[\w.-]+(/[\w.-]+)?", model_id)) and ".." not in model_id and not model_id.startswith(".")
+
+    async def repo(self, model_id: str) -> dict:
+        """Tüm depo indirmesi (vLLM): dosyalar, boyut, bellek ihtiyacı ve açılamıyorsa nedeni."""
+        if not self._valid_id(model_id):
+            raise ValueError(L("Invalid model file name", "Geçersiz model dosyası adı"))
+        info = await asyncio.to_thread(self.api.model_info, model_id, files_metadata=True, timeout=10)
+        sizes = {s.rfilename: s.size for s in info.siblings or []}
+        files = vllm.dosya_listesi(sizes)
+        config = None
+        if "config.json" in files and (sizes["config.json"] or 0) <= vllm.CONFIG_MAX:
+            async with httpx.AsyncClient(follow_redirects=True, timeout=10, transport=self._transport) as client:
+                r = await client.get(hf_hub_url(model_id, "config.json", revision=info.sha), headers=build_hf_headers())
+                r.raise_for_status()
+                try:
+                    config = r.json()
+                except (ValueError, RecursionError):
+                    pass
+        weights = sum(sizes[f] or 0 for f in files if f.endswith(".safetensors"))
+        need = vllm.need_gb(weights)
+        return {"files": files, "size": sum(sizes[f] or 0 for f in files), "need_gb": round(need, 1),
+                "fits": need <= psutil.virtual_memory().total / 1024**3 * FIT_RAM_SHARE,
+                "reason": vllm.check(config, weights > 0)}
+
+    def _files(self, model_id: str, filename: str, files: Optional[list] = None) -> list:
+        """Depodaki dosya adları (parçalıysa tüm parçalar). ValueError: geçersiz ad.
+        `files`: tüm depo indirmesinin listesi (filename "config.json")."""
+        if not self._valid_id(model_id):
+            raise ValueError(L("Invalid model file name", "Geçersiz model dosyası adı"))
+        if files is not None:
+            if filename != "config.json" or files[:1] != [filename] or any(
+                    os.path.basename(f) != f or f.startswith(".") or f.lower().endswith(".gguf") for f in files):
+                raise ValueError(L("Invalid model file name", "Geçersiz model dosyası adı"))
+            return files
+        if (not filename.lower().endswith(".gguf") or filename.startswith("/") or ".." in filename.split("/")
                 or os.path.basename(filename).startswith(".")):
             raise ValueError(L("Invalid model file name", "Geçersiz model dosyası adı"))
         m = SPLIT.match(filename)
@@ -347,9 +391,9 @@ class HFDownloader:
     def _find(self, model_id: str, first: str) -> Optional[str]:
         return next((k for k, d in self.downloads.items() if d.model_id == model_id and d.filename == first), None)
 
-    async def check_space(self, model_id: str, filename: str) -> None:
+    async def check_space(self, model_id: str, filename: str, files: Optional[list] = None) -> None:
         """Başlatmadan önce: kalan bayt diske sığmıyorsa DiskFull. Boyut öğrenilemezse işçi bildirir."""
-        files = self._files(model_id, filename)
+        files = self._files(model_id, filename, files)
         old = self.downloads.get(self._find(model_id, files[0]))
         if old and old.status in ACTIVE:
             return
@@ -362,24 +406,24 @@ class HFDownloader:
             return
         dests = [_dest(model_id, f) for f in files]
         self._check_space(sum(repo[f].size - _size(p) for f, p, d in zip(files, _partials(repo, files, dests), dests)
-                              if not os.path.lexists(d)), old)
+                              if not os.path.lexists(d)), old, _root(files[0]))
 
-    def _check_space(self, need: int, progress: Optional[DownloadProgress]) -> None:
+    def _check_space(self, need: int, progress: Optional[DownloadProgress], root: str) -> None:
         """`need`: inecek bayt. Süren öteki indirmelerin kalanı da ayrılmış sayılır."""
-        os.makedirs(settings.MODELS_DIR, exist_ok=True)
-        free = shutil.disk_usage(settings.MODELS_DIR).free - sum(
+        os.makedirs(root, exist_ok=True)
+        free = shutil.disk_usage(root).free - sum(
             max(0, d.total_bytes - d.downloaded_bytes) for d in self.downloads.values() if d is not progress and d.status in ACTIVE)
         if need > free:
             need, free = f"{need / 1e9:.1f}", f"{max(0, free) / 1e9:.1f}"
             raise DiskFull(L(f"Not enough disk space: {need} GB to download, {free} GB free.",
                              f"Diskte yer yok: inecek {need} GB, boş {free} GB."))
 
-    def start_download(self, model_id: str, filename: str) -> str:
+    def start_download(self, model_id: str, filename: str, files: Optional[list] = None) -> str:
         """İndirmeyi başlatır ya da kaldığı yerden sürdürür; kayıt kimliğini döndürür.
 
         Parçalı modelde tüm parçalar tek kayıttır. Arada `await` yoktur: art arda iki istek iki işçi açamaz.
         ValueError: geçersiz ad. FileExistsError: hedef dolu ya da başka bir indirme aynı adı yazıyor."""
-        files = self._files(model_id, filename)
+        files = self._files(model_id, filename, files)
         old_id = self._find(model_id, files[0])
         old = self.downloads.get(old_id)
         if old and old.status in ACTIVE:
@@ -436,7 +480,8 @@ class HFDownloader:
 
         done = [size if exists else _size(p) for p, size, exists in zip(partials, sizes, have)]
         self._report(progress, sum(done))
-        self._check_space(sum(sizes) - sum(done), progress)
+        self._check_space(sum(sizes) - sum(done), progress, _root(progress.filename))
+        os.makedirs(os.path.dirname(dests[0]), exist_ok=True)
         self._save()
         session = [0, time.monotonic()]  # bu oturumda gelen bayt, başlangıç
         async with httpx.AsyncClient(follow_redirects=True, timeout=30, transport=self._transport) as client:
@@ -529,6 +574,15 @@ class HFDownloader:
                      if d is not progress and d.status in (*ACTIVE, "paused") for f in d.files)
         _remove(p for p in paths if not p.startswith(used))
 
+    @staticmethod
+    def _rmdir(d: DownloadProgress) -> None:
+        """Tüm depo indirmesinin klasörü boş kaldıysa silinir."""
+        if not d.filename.lower().endswith(".gguf"):
+            try:
+                os.rmdir(os.path.dirname(_dest(d.model_id, d.filename)))
+            except (OSError, ValueError):
+                pass
+
     async def pause_download(self, download_id: str) -> bool:
         d = self.downloads.get(download_id)
         if d and d.status in ACTIVE and (task := self._stop(download_id, "paused")):
@@ -542,6 +596,8 @@ class HFDownloader:
             self._discard(d, d.partials)  # beklemeden: ardından gelen başlatma temiz başlar
             if task:
                 await asyncio.wait(task)
+            if self.downloads.get(download_id) is d:  # arada yeniden başlatıldıysa klasör onun
+                self._rmdir(d)
         return bool(d)
 
     def dismiss_download(self, download_id: str) -> bool:
@@ -550,6 +606,7 @@ class HFDownloader:
         if not d or d.status in (*ACTIVE, "paused"):
             return False
         self._discard(d, d.partials)
+        self._rmdir(d)
         del self.downloads[download_id]
         self._tasks.pop(download_id, None)
         self._locks.pop(download_id, None)

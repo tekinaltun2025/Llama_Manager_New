@@ -118,7 +118,7 @@ class ActiveModelProcess(BaseModel):
 class ChatRequest(BaseModel):
     model_name: str
     # runner: Runner Control süreci; farm: llama-swap'ta hazır model; npu: çalışan NPU modeli
-    source: Literal["runner", "farm", "npu"] = "runner"
+    source: Literal["runner", "farm", "npu", "vllm"] = "runner"
     prompt: str = ""
     # OpenAI uyumlu mesaj listesi tercih edilir; verilmezse prompt tek
     # kullanıcı mesajına dönüştürülür.

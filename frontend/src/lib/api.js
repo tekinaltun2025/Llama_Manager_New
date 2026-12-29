@@ -51,7 +51,7 @@ export const ggufApi = {
   hfSearch: (query, authors, limit, sort, fits, offset, format) =>
     api.post('/gguf/hf/search', { query, authors, limit, sort, fits, offset, format }),
   formats: () => api.get('/gguf/formats'),
-  hfRepoFiles: (modelId) => api.get(`/gguf/hf/repo/${encodeURIComponent(modelId)}`),
+  hfRepoFiles: (modelId, format) => api.get(`/gguf/hf/repo/${encodeURIComponent(modelId)}`, { params: { format } }),
   startDownload: (modelId, filename) =>
     api.post('/gguf/download', { model_id: modelId, filename }),
   listDownloads: () => api.get('/gguf/downloads'),
@@ -77,6 +77,7 @@ export const farmApi = {
   stop: (id) => api.post(`/farm/${id}/stop`),
   setModel: (id, dosya) => api.post(`/farm/${id}/model`, { dosya }),
   npuModel: (model) => api.post('/farm/npu/model', { model }),
+  vllmModel: (model) => api.post('/farm/vllm/model', { model }),
   preset: (ad) => api.post(`/farm/preset/${ad}`),
   savePreset: (ad) => api.post(`/farm/preset/${ad}/save`),
   runnerStop: (ad) => api.post(`/farm/runner/${encodeURIComponent(ad)}/stop`),
@@ -111,7 +112,7 @@ export const runnerApi = {
 
 // Chat API
 export const chatApi = {
-  // Şu an sohbet edilebilen modeller: Runner, çiftlik (llama-swap) ve NPU
+  // Şu an sohbet edilebilen modeller: Runner, çiftlik (llama-swap), NPU ve vLLM
   targets: () => api.get('/chat/targets'),
   // Çalışan modellere bağlanma bilgisi (base URL, model adı)
   connect: () => api.get('/chat/connect'),

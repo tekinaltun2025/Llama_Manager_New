@@ -10,6 +10,7 @@ export function colorFor(id) {
   if (id === 'stt') return 'var(--series-stt)'; // token üretmeyen servisler grafikte yok: gri tonlar
   if (id === 'tts' || id === 'tts-hizli') return 'var(--series-tts)';
   if (id === 'npu') return NPU;
+  if (id === 'vllm') return PALET[5];
   const i = SABIT.indexOf(id);
   if (i >= 0) return PALET[i];
   const hash = [...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0);

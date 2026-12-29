@@ -249,6 +249,8 @@ async def loop():
 def _name(id_: str) -> str:
     if id_.startswith("runner:"):
         return farm._ad(id_[len("runner:"):])
+    if id_ == "vllm":
+        return L("Safetensors model", "Safetensors modeli")
     if id_ == "npu":
         return L("NPU model", "NPU modeli")
     return L(*farm.ITEMS[id_][0]) if id_ in farm.ITEMS else id_
