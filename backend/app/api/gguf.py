@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.config import settings
+from app.services import model_links
 from app.services.formats import FORMATS, list_formats
 from app.services.gguf_metadata import read_gguf_metadata, detect_mmproj, detect_lora_adapters, is_listable_model
 from app.services.hf_downloader import DiskFull, hf_downloader
@@ -86,6 +87,7 @@ class LocalModelWithMeta(BaseModel):
     path: str
     size_bytes: int
     modified_at: datetime
+    harici: bool = False  # takılıp çıkarılan diskte
     metadata: Optional[GGUFMetadataResponse] = None
 
 
@@ -143,6 +145,7 @@ def _local_models(models_dir: str) -> List[LocalModelWithMeta]:
                 path=file_path,
                 size_bytes=stat.st_size,
                 modified_at=datetime.fromtimestamp(stat.st_mtime),
+                harici=model_links.is_external(file_path),
                 metadata=meta,
             )
         )

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { formatBytes, gibToGb } from '../lib/utils';
+import { diskIcon, formatBytes, gibToGb } from '../lib/utils';
 import {
   Play,
   Square,
@@ -321,7 +321,9 @@ export default function RunnerControl() {
                     }`}
                   >
                     <div className="flex justify-between items-start mb-1">
-                      <span className="font-medium truncate">{m.name}</span>
+                      <span className="font-medium truncate">
+                        <span title={t(m.harici ? 'disk.external' : 'disk.local')}>{diskIcon(m.harici)}</span> {m.name}
+                      </span>
                       <span className="text-xs text-muted-foreground">
                         {m.metadata?.file_type || '—'}
                       </span>

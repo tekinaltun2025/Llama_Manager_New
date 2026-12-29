@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ggufApi, studioApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { diskIcon } from '@/lib/utils';
 
 function Card({ children, className = '' }) {
   return <div className={`rounded-xl border border-border bg-card p-5 ${className}`}>{children}</div>;
@@ -253,7 +254,7 @@ export default function Studio() {
           <option value="">{t('arena.selectModel')}</option>
           {models.map((m) => (
             <option key={m.path} value={m.path}>
-              {m.name} — {m.size_bytes ? (m.size_bytes / 1e9).toFixed(2) + ' GB' : '?'}
+              {diskIcon(m.harici)} {m.name} — {m.size_bytes ? (m.size_bytes / 1e9).toFixed(2) + ' GB' : '?'}
             </option>
           ))}
         </select>

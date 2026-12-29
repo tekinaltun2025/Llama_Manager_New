@@ -42,6 +42,8 @@ export default {
   "farm.npu.stopFirst": "Stop the model to change it",
   "farm.errStatus": "Could not read farm status.",
   "farm.errOp": "Operation failed.",
+  "disk.local": "this computer",
+  "disk.external": "external disk",
   "farm.folders.title": "Model folders",
   "farm.folders.add": "Add folder",
   "farm.folders.rescan": "Rescan",

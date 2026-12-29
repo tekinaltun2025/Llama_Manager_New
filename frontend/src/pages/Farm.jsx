@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { Fragment, useState, useEffect, useCallback } from 'react';
 import { Play, Square, Loader2, Save } from 'lucide-react';
 import { farmApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import ConnectButton from '@/components/ConnectButton';
 import MemoryBar from '@/components/MemoryBar';
 import ModelFolders from '@/components/ModelFolders';
-import { gibToGb } from '@/lib/utils';
+import { diskIcon, gibToGb } from '@/lib/utils';
 import { errorText } from '@/lib/errors';
 
 const DURUM = {
@@ -212,6 +212,56 @@ export default function Farm() {
     run(`${p.ad}:save`, () => farmApi.savePreset(p.ad));
   };
 
+  const npuKart = data?.npu && (() => {
+    const n = data.npu;
+    const d = DURUM[n.durum] || DURUM.kapali;
+    const acik = n.durum === 'acik' || n.durum === 'yukleniyor';
+    const yok = !n.uygun || !n.model;
+    return (
+      <div data-state={n.durum} className="farm-card rounded-xl border border-border bg-card p-4 space-y-3">
+        <div className="farm-head flex items-start justify-between gap-2">
+          <div>
+            <div className="font-semibold">{n.ad}</div>
+            <div className="text-xs text-muted-foreground">{n.aciklama}</div>
+            {yok && <div className="text-xs text-warning">{n.neden || t('farm.npu.noModel')}</div>}
+            {n.hata && <div className="text-xs text-destructive">{errorText(n.hata)}</div>}
+          </div>
+          <span className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>{t(d.etiket)}</span>
+        </div>
+        {n.model && (
+          <select
+            disabled={busy !== null || acik}
+            title={acik ? t('farm.npu.stopFirst') : undefined}
+            value={n.model}
+            onChange={(e) => run(n.id, () => farmApi.npuModel(e.target.value))}
+            className="farm-model w-full px-2 py-1.5 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+          >
+            {n.modeller.map((m) => <option key={m} value={m}>{diskIcon(false)} {m}</option>)}
+          </select>
+        )}
+        {acik && <div className="text-xs text-muted-foreground font-mono">{t('farm.npu.address', { url: n.adres })}</div>}
+        <div className="farm-foot flex items-center justify-between">
+          <span className="text-xs text-muted-foreground font-mono">{n.bellek_gb != null ? `${gibToGb(n.bellek_gb)} GB` : ''}</span>
+          <div className="flex items-center gap-2">
+            {n.durum === 'acik' && n.model && <ConnectButton source="npu" model={n.model} />}
+            <button
+              disabled={busy !== null || (yok && !acik)}
+              onClick={() => (acik ? stopOne(n.ad, n.id, () => farmApi.stop(n.id)) : run(n.id, () => farmApi.start(n.id)))}
+              className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
+            >
+              {busy === n.id ? <Loader2 className="h-4 w-4 animate-spin" /> : acik ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              {acik ? t('common.stop') : t('common.start')}
+            </button>
+          </div>
+        </div>
+        {n.durum === 'hata' && <LogLink id="npu" />}
+      </div>
+    );
+  })();
+  // NPU kartı ikinci modelin altında durur; o kart yoksa en sonda
+  const ikinci = data?.ogeler.findIndex((o) => o.id === 'flash-next') ?? -1;
+  const npuSira = ikinci < 0 ? (data?.ogeler.length ?? 0) - 1 : ikinci;
+
   return (
     <div className="farm p-6 space-y-6 max-w-5xl mx-auto">
       <h1 className="text-2xl font-bold">{t('farm.title')}</h1>
@@ -226,6 +276,7 @@ export default function Farm() {
       <MemoryBar memory={data?.bellek} />
 
       <ModelFolders onChange={refresh} />
+      <p className="text-xs text-muted-foreground">{diskIcon(false)} {t('disk.local')}, {diskIcon(true)} {t('disk.external')}</p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {data?.duzenler?.map((p) =>
@@ -278,13 +329,14 @@ export default function Farm() {
       </div>
 
       <div className="farm-list grid gap-3 md:grid-cols-2">
-        {data?.ogeler.map((o) => {
+        {data?.ogeler.map((o, i) => {
           const d = DURUM[o.durum] || DURUM.kapali;
           const acik = o.durum === 'acik' || o.durum === 'yukleniyor';
           const gufo = 'hazirlanan' in o;
           const modeller = (gufo ? data.gufo_modeller : o.tur === 'stt' ? data.stt_modeller : data.modeller) || [];
           return (
-            <div key={o.id} data-state={o.durum} className="farm-card rounded-xl border border-border bg-card p-4 space-y-3">
+            <Fragment key={o.id}>
+            <div data-state={o.durum} className="farm-card rounded-xl border border-border bg-card p-4 space-y-3">
               <div className="farm-head flex items-start justify-between gap-2">
                 <div>
                   <div className="font-semibold">{o.ad}</div>
@@ -322,7 +374,7 @@ export default function Farm() {
                     </option>
                   )}
                   {modeller.map((m) => (
-                    <option key={m.dosya} value={m.dosya}>{m.ad}</option>
+                    <option key={m.dosya} value={m.dosya}>{diskIcon(m.harici)} {m.ad}</option>
                   ))}
                 </select>
               )}
@@ -381,54 +433,10 @@ export default function Farm() {
               {o.durum === 'hata' && <LogLink id={o.id} />}
               {o.dene && <TryBox id={o.id} kind={o.dene} />}
             </div>
+            {i === npuSira && npuKart}
+            </Fragment>
           );
         })}
-        {data?.npu && (() => {
-          const n = data.npu;
-          const d = DURUM[n.durum] || DURUM.kapali;
-          const acik = n.durum === 'acik' || n.durum === 'yukleniyor';
-          const yok = !n.uygun || !n.model;
-          return (
-            <div data-state={n.durum} className="farm-card rounded-xl border border-border bg-card p-4 space-y-3">
-              <div className="farm-head flex items-start justify-between gap-2">
-                <div>
-                  <div className="font-semibold">{n.ad}</div>
-                  <div className="text-xs text-muted-foreground">{n.aciklama}</div>
-                  {yok && <div className="text-xs text-warning">{n.neden || t('farm.npu.noModel')}</div>}
-                  {n.hata && <div className="text-xs text-destructive">{errorText(n.hata)}</div>}
-                </div>
-                <span className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-medium ${d.sinif}`}>{t(d.etiket)}</span>
-              </div>
-              {n.model && (
-                <select
-                  disabled={busy !== null || acik}
-                  title={acik ? t('farm.npu.stopFirst') : undefined}
-                  value={n.model}
-                  onChange={(e) => run(n.id, () => farmApi.npuModel(e.target.value))}
-                  className="farm-model w-full px-2 py-1.5 border rounded-md text-sm bg-input focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
-                >
-                  {n.modeller.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
-              )}
-              {acik && <div className="text-xs text-muted-foreground font-mono">{t('farm.npu.address', { url: n.adres })}</div>}
-              <div className="farm-foot flex items-center justify-between">
-                <span className="text-xs text-muted-foreground font-mono">{n.bellek_gb != null ? `${gibToGb(n.bellek_gb)} GB` : ''}</span>
-                <div className="flex items-center gap-2">
-                  {n.durum === 'acik' && n.model && <ConnectButton source="npu" model={n.model} />}
-                  <button
-                    disabled={busy !== null || (yok && !acik)}
-                    onClick={() => (acik ? stopOne(n.ad, n.id, () => farmApi.stop(n.id)) : run(n.id, () => farmApi.start(n.id)))}
-                    className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50"
-                  >
-                    {busy === n.id ? <Loader2 className="h-4 w-4 animate-spin" /> : acik ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                    {acik ? t('common.stop') : t('common.start')}
-                  </button>
-                </div>
-              </div>
-              {n.durum === 'hata' && <LogLink id="npu" />}
-            </div>
-          );
-        })()}
       </div>
 
       {data?.runner?.length > 0 && (

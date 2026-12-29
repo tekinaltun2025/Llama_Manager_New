@@ -42,6 +42,8 @@ export default {
   "farm.npu.stopFirst": "Değiştirmek için modeli durdur",
   "farm.errStatus": "Çiftlik durumu okunamadı.",
   "farm.errOp": "İşlem yapılamadı.",
+  "disk.local": "bu bilgisayar",
+  "disk.external": "harici disk",
   "farm.folders.title": "Model klasörleri",
   "farm.folders.add": "Klasör ekle",
   "farm.folders.rescan": "Yeniden tara",

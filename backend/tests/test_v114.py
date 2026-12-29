@@ -323,7 +323,7 @@ def test_status_lists_models_without_network(gufo, mem_yok, monkeypatch):
         monkeypatch.setattr(g, ad, yasak)
     g.MODELLER[:] = [{"dosya": "x.gguf", "ad": "x", "arg": [], "dosyalar": [], "loom": False}]
     r = client.get("/api/farm/status").json()
-    assert r["gufo_modeller"] == [{"dosya": "x.gguf", "ad": "x"}]
+    assert r["gufo_modeller"] == [{"dosya": "x.gguf", "ad": "x", "harici": False}]
     assert next(o for o in r["ogeler"] if o["id"] == "Fast")["model"] is None
 
 

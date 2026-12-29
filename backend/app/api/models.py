@@ -55,7 +55,8 @@ async def disk_usage():
                 size = memory.dosya_bayt(path)
             except OSError:
                 size = None  # kırık kısayol ya da eksik parça
-            out.append({"name": f, "size_bytes": size, "link": os.path.islink(path)})
+            out.append({"name": f, "size_bytes": size, "link": os.path.islink(path),
+                        "harici": model_links.is_external(path)})
     return {"total_bytes": du.total, "used_bytes": du.used, "free_bytes": du.free, "models": out}
 
 

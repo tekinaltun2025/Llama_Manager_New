@@ -20,7 +20,7 @@ from app.config import settings
 from app.i18n import L
 from app.services.gguf_metadata import find_mmproj, is_listable_model
 from app.services.hardware_monitor import hardware_monitor
-from app.services import gufo_models, manual, memory, user_settings
+from app.services import gufo_models, manual, memory, model_links, user_settings
 from app.models.schemas import ModelStatus
 from app.services.process_manager import process_manager
 
@@ -213,7 +213,8 @@ def _ad(dosya: str) -> str:
 
 
 def _modeller() -> list:
-    return sorted(({"dosya": f, "ad": _ad(f)} for f in _listable()), key=lambda m: m["ad"].lower())
+    return sorted(({"dosya": f, "ad": _ad(f), "harici": model_links.is_external(os.path.join(settings.MODELS_DIR, f))}
+                   for f in _listable()), key=lambda m: m["ad"].lower())
 
 
 def _stt_modeller() -> dict:
@@ -626,13 +627,15 @@ async def status():
                               + [("free", L("Free", "Boş"), bellek["bos_gb"])]]
     kayitlar = user_settings.load(PRESETS)["saved_modes"]
     return {"ogeler": items, "npu": npu, "runner": runner, "bellek": bellek, "modeller": _modeller(),
-            "gufo_modeller": [{"dosya": m["dosya"], "ad": m["ad"]} for m in gufo_models.MODELLER],
+            "gufo_modeller": [{"dosya": m["dosya"], "ad": m["ad"], "harici": any(map(model_links.is_external, m["dosyalar"]))}
+                              for m in gufo_models.MODELLER],
             "duzenler": [{"ad": k, "baslik": L(*a), "not": L(*n), "kaydedilebilir": k not in TUMUNU_KAPAT,
                           "kayitli": [_kayit_etiketi(e) for e in kayitlar[k]] if k in kayitlar and k not in TUMUNU_KAPAT else None}
                          for k, (a, n) in PRESET_ADLARI.items()],
             "tanim_hatasi": L("Farm definitions file ignored, using built-in defaults: ",
                               "Çiftlik tanım dosyası yok sayıldı, yerleşik tanımlar kullanılıyor: ") + DEFS_HATA if DEFS_HATA else None,
-            "stt_modeller": [{"dosya": f, "ad": os.path.splitext(f)[0]} for f in sorted(_stt_modeller(), key=str.lower)]}
+            "stt_modeller": [{"dosya": f, "ad": os.path.splitext(f)[0], "harici": model_links.is_external(yol)}
+                             for f, yol in sorted(_stt_modeller().items(), key=lambda x: x[0].lower())]}
 
 
 async def _warm(id_: str):

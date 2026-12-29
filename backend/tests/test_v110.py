@@ -185,8 +185,8 @@ def test_disk_usage(mdir):
     os.symlink(other / "gone.gguf", d / "broken.gguf")
     r = client.get("/api/models/disk").json()
     assert r["total_bytes"] > 0 and r["free_bytes"] >= 0
-    assert r["models"] == [{"name": "a.gguf", "size_bytes": 100, "link": False},
-                           {"name": "broken.gguf", "size_bytes": None, "link": True}]
+    assert r["models"] == [{"name": "a.gguf", "size_bytes": 100, "link": False, "harici": False},
+                           {"name": "broken.gguf", "size_bytes": None, "link": True, "harici": False}]
 
 
 # --- 3. bağlan bilgisi ---

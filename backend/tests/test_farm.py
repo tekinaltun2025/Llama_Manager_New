@@ -231,7 +231,7 @@ def test_status_has_model_fields(cfg, monkeypatch):
     data = client.get("/api/farm/status").json()
     by_id = {o["id"]: o for o in data["ogeler"]}
     assert by_id["standart"]["model"].endswith(".gguf") and "model" not in by_id["tts"]
-    assert data["modeller"] == [{"dosya": "plain.gguf", "ad": "plain"}, {"dosya": "vis.gguf", "ad": "vis"}]
+    assert data["modeller"] == [{"dosya": "plain.gguf", "ad": "plain", "harici": False}, {"dosya": "vis.gguf", "ad": "vis", "harici": False}]
 
 
 def test_ad_strips_ext_and_parts_sorted():

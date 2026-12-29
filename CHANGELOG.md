@@ -2,6 +2,12 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.44 — 2026-12-29
+### Added
+- Model lists on the Farm, Advanced start, Quantize & Bench and Settings pages show where each model is stored: 💻 this computer, 🔌 external disk.
+### Changed
+- Farm page: the NPU card is now right below the second model.
+
 ## 1.0.43 — 2026-12-29
 ### Added
 - Farm page: Daily, Deep dive and Media mode now have Save and Start buttons. Save stores the models that are open now, with the model file selected on each card. Start brings the same set back and closes the cards that are not in it. If a file is missing or the set does not fit in memory, nothing is changed. A mode with no save works as before.

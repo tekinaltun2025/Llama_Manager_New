@@ -83,6 +83,11 @@ def _inside(path: str, root: str) -> bool:
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
+def is_external(path: str) -> bool:
+    """Dosyanın kendisi takılıp çıkarılan bir diskte mi (kısayol izlenir)."""
+    return os.path.realpath(path).startswith(("/run/media/", "/media/"))
+
+
 def _state(folder: str) -> dict:
     return _durum.setdefault(folder, {"found": None, "next": 0, "missing": False, "pending": False, "running": False})
 
