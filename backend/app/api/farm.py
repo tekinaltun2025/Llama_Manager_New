@@ -82,6 +82,15 @@ def _denetle(d: dict):
             metin(x, "gufo.dirs[]")
         onbellek = gufo.get("stream_cache_gb", 1)
         gerek(type(onbellek) is int and onbellek > 0, "gufo.stream_cache_gb must be a positive integer")
+        modeller = gufo.get("models", [])
+        gerek(isinstance(modeller, list) and all(isinstance(m, dict) for m in modeller), "gufo.models must be a list of objects")
+        for m in modeller:
+            gerek(all(type(x) is int and x > 0 for x in (m.get("bytes"), m.get("memory_gb"), m.get("draft_bytes", 1))),
+                  "gufo.models[] bytes, memory_gb and draft_bytes must be positive integers")
+            gerek(isinstance(m.get("extension", ""), str), "gufo.models[].extension must be a string")
+            gerek(all(isinstance(a, list) and all(isinstance(x, str) for x in a)
+                      for a in (m.get("args", []), m.get("draft_args", []))),
+                  "gufo.models[] args and draft_args must be lists of strings")
     items = d.get("items")
     gerek(isinstance(items, list) and items, "items must be a non-empty list")
     turler = {}
@@ -306,7 +315,7 @@ def _slot_baglam(id_: str) -> tuple:
 
 def _gufo_gb(arg: list) -> float:
     dosya = _dosya_gb(gufo_models.secim_dosyalari(arg))  # eksik dosya burada yakalanır
-    return gufo_models.akis_gb(arg) or dosya
+    return gufo_models.olculen_gb(GUFO, arg) or dosya
 
 
 def _dosya_gb(dosyalar: list, *baglam) -> float:

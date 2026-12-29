@@ -27,7 +27,16 @@
     "state_file": "~/Documents/Model_Farm/gufo/model.args",
     "dirs": ["~/Documents/Model_Farm/gufo", "~/Downloads"],
     "loom_tag": "strix-halo",
-    "stream_cache_gb": 72
+    "stream_cache_gb": 72,
+    "models": [
+      {"bytes": 83743737120, "extension": "qwen38_flash_next_flavors", "memory_gb": 72, "args": [],
+       "draft_bytes": 2786568256, "draft_args": ["--speculative", "mtp", "--mtp-model"]},
+      {"bytes": 58408584928, "extension": "qwen38_flash_next_flavors", "memory_gb": 48, "args": []},
+      {"bytes": 96739871328, "extension": "mimo_v26", "memory_gb": 100,
+       "args": ["-j", "1", "--cache-ram-bytes", "2147483648", "--prefill-ubatch", "2048"],
+       "draft_bytes": 2383728960, "draft_args": ["--mtp-gguf"]},
+      {"bytes": 111334654778, "memory_gb": 98}
+    ]
   },
   "items": [
     {"id": "standart", "type": "model",

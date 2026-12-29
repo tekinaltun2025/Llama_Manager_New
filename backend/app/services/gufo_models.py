@@ -232,6 +232,31 @@ def tara(cfg: dict) -> tuple:
     return dosyalar, modeller
 
 
+def _eklentiler() -> set:
+    """Gufo'da kurulu eklenti modüllerinin adları; dosya yoksa ya da bozuksa boş."""
+    klasor = os.environ.get("GUFO_EXTENSIONS_DIR") or os.path.join(
+        os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "gufo", "extensions")
+    try:
+        with open(os.path.join(klasor, "installed.json"), encoding="utf-8") as f:
+            return {e["name"] for e in json.load(f)["extensions"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
+def olculen_gb(cfg: dict, arg: list):
+    """Seçimin dosya boyutundan bulunamayan bellek gereksinimi (GB): akışlı model ya da tanımlardaki ölçüm. Yoksa None."""
+    if gb := akis_gb(arg):
+        return gb
+    model = _deger(arg, "-m", "--model")
+    if not model or not os.path.isabs(model):
+        return None
+    try:
+        bayt = sum(os.stat(p).st_size for p in _parcalar(model))
+    except OSError:
+        return None
+    return next((s["memory_gb"] for s in cfg.get("models", []) if s["bytes"] == bayt), None)
+
+
 def listele(cfg: dict) -> list:
     """Diskte bütün dosyaları olan ve bu makinenin belleğine sığabilen modeller, model başına tek satır."""
     katalog, (dosyalar, modeller) = katalog_oku(), tara(cfg)
@@ -242,7 +267,7 @@ def listele(cfg: dict) -> list:
         if any(m["dosya"] == dosya for m in liste):
             return  # seçim dosya adıyla yapılır: aynı adlı ikinci model ayırt edilemez
         if kullanilan.isdisjoint(yollar) and (
-                akis_gb(arg) or sum(map(os.path.getsize, yollar)) * memory.BAGLAM_PAYI / 1024**3) <= sinir:
+                olculen_gb(cfg, arg) or sum(map(os.path.getsize, yollar)) * memory.BAGLAM_PAYI / 1024**3) <= sinir:
             kullanilan.update(ana)
             liste.append({"dosya": dosya, "ad": ad, "arg": arg, "dosyalar": yollar, "loom": loom})
 
@@ -260,6 +285,16 @@ def listele(cfg: dict) -> list:
                      "--speculative", *(["dspark", "--dspark-model", dspark[0]] if dspark else ["off"]),
                      "-j", "1", "--cache-ram-bytes", str(2 * 1024**3)] if m.get("akis") else [])],
                  yol + taslak + dspark, yol, False)
+    eklentiler = _eklentiler()
+    for s in cfg.get("models", []):
+        if s.get("extension") not in eklentiler:
+            continue
+        if (yol := modeller.get(s["bytes"])) and os.path.basename(yol[0]) not in gizli:
+            taslak = modeller.get(s.get("draft_bytes"), [])
+            ad = os.path.basename(yol[0])
+            ekle(ad, re.sub(r"(-\d{5}-of-\d{5})?\.gguf$", "", ad),
+                 ["-m", yol[0], *s.get("args", []), *([*s.get("draft_args", []), taslak[0]] if taslak else [])],
+                 yol + taslak, yol, False)
     for paket, kilit in sorted(katalog["loom"].items()):
         yollar = [dosyalar.get((ad, boyut)) for ad, boyut, _ in kilit]
         if all(yollar):
@@ -341,7 +376,7 @@ def secim_dosyalari(arg: list) -> list:
     """Seçili modelin ağırlık dosyaları (çok parçalıda ilk parça) ve taslağı. Loom paketi kurulu değilse OSError."""
     model = _deger(arg, "-m", "--model")
     if os.path.isabs(model):
-        taslak = _deger(arg, "--dflash-model", "--dspark-model")
+        taslak = _deger(arg, "--dflash-model", "--dspark-model", "--mtp-model", "--mtp-gguf")
         return [model] + ([taslak] if taslak else [])
     kayit = _kurulum(model)
     if not kayit:

@@ -2,6 +2,12 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.46 — 2026-12-29
+### Added
+- Fast card: models that need a Gufo extension module (Swift 1.5, Qwen3.8 Flash-Next Coder, MiMo V2.6 Flash) are listed once that extension is installed in Gufo.
+### Fixed
+- Fast card: Qwen3.8 Flash-Next is no longer treated as too big. The part of its file that Gufo reads from disk is not counted as memory.
+
 ## 1.0.45 — 2026-12-29
 ### Added
 - GGUF Hub: Safetensors, AWQ and GPTQ models can be downloaded (the whole repository, into its own folder) when vLLM is installed.
