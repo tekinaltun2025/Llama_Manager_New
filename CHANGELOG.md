@@ -2,6 +2,10 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.47 — 2026-12-29
+### Fixed
+- Memory check: the speed-up (MTP) part of a model file is no longer counted when the engine does not load it. GLM 5.3 Flash now needs about 99 GB instead of 107 GB.
+
 ## 1.0.46 — 2026-12-29
 ### Added
 - Fast card: models that need a Gufo extension module (Swift 1.5, Qwen3.8 Flash-Next Coder, MiMo V2.6 Flash) are listed once that extension is installed in Gufo.

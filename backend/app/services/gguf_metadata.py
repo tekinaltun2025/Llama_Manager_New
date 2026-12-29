@@ -48,14 +48,14 @@ def _quant_from_name(file_path: str) -> str:
     return found[-1].upper() if found else "unknown"
 
 
-def _header(file_path: str) -> Tuple[Dict[str, Any], int, int]:
-    """(alanlar, tensör sayısı, alan sayısı). Dosya değişmedikçe bir kez okunur."""
+def _header(file_path: str) -> Tuple[Dict[str, Any], int, int, int]:
+    """(alanlar, tensör sayısı, alan sayısı, tensör tablosunun yeri). Dosya değişmedikçe bir kez okunur."""
     st = os.stat(file_path)
     return _read_header(file_path, st.st_size, st.st_mtime_ns)
 
 
 @lru_cache(maxsize=512)
-def _read_header(file_path: str, _size: int, _mtime: int) -> Tuple[Dict[str, Any], int, int]:
+def _read_header(file_path: str, _size: int, _mtime: int) -> Tuple[Dict[str, Any], int, int, int]:
     """GGUF başlığını oku (mmap; tensör verisi okunmaz).
 
     gguf.GGUFReader kullanılmıyor: kurulu gguf 0.10.0, numpy 2.x ile çalışmıyor.
@@ -72,12 +72,12 @@ def _read_header(file_path: str, _size: int, _mtime: int) -> Tuple[Dict[str, Any
             off += 8 + klen
             (vtype,) = struct.unpack_from("<I", mm, off)
             kv[key], off = _read_kv(mm, off + 4, vtype, True)
-    return kv, tensor_count, kv_count
+    return kv, tensor_count, kv_count, off
 
 
 def read_gguf_metadata(file_path: str) -> Dict[str, Any]:
     """Model kartının başlık bilgileri. Eksik alan hata vermez."""
-    kv, tensor_count, kv_count = _header(file_path)
+    kv, tensor_count, kv_count, _ = _header(file_path)
     arch = kv.get("general.architecture") or "unknown"
     ft = kv.get("general.file_type")
     try:
@@ -139,6 +139,38 @@ def kv_cache_bytes(file_path: str, n_ctx: int, type_k: str = "", type_v: str = "
             total += cells * per_layer(heads_kv, i) * (k * size_k + v * size_v)
         return int(total)
     except Exception:  # bozuk ya da tanınmayan başlık: çağıran dosya boyutuna göre hesaplar
+        return 0
+
+
+def mtp_bytes(parts: List[str]) -> int:
+    """Hızlandırma (MTP) bloklarının baytı: llama.cpp bunları yalnızca `--spec-type draft-mtp` ile yükler.
+    `parts`: modelin bütün parçaları, sırayla. Okunamayan başlıkta 0."""
+    try:
+        kv = _header(parts[0])[0]
+        arch = kv["general.architecture"]
+        mtp, blocks = kv.get(f"{arch}.nextn_predict_layers") or 0, kv[f"{arch}.block_count"]
+        if not 0 < mtp < blocks:
+            return 0
+        total = 0
+        for path in parts:
+            part_kv, tensor_count, _, off = _header(path)
+            tensors = []  # (veri içindeki yeri, blok numarası)
+            with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+                for _ in range(tensor_count):
+                    name, off = _read_kv(mm, off, 8, True)
+                    (dims,) = struct.unpack_from("<I", mm, off)
+                    off += 4 + 8 * dims + 4
+                    block = re.match(r"blk\.(\d+)\.", name)
+                    tensors.append((struct.unpack_from("<Q", mm, off)[0], int(block[1]) if block else -1))
+                    off += 8
+            align = part_kv.get("general.alignment") or 32
+            tensors.sort()
+            ends = [start for start, _ in tensors[1:]] + [os.path.getsize(path) - (off + align - 1) // align * align]
+            if tensors and ends[-1] < tensors[-1][0]:
+                return 0  # dosya yarım kalmış
+            total += sum(end - start for (start, block), end in zip(tensors, ends) if block >= blocks - mtp)
+        return total
+    except Exception:  # bozuk ya da tanınmayan başlık: çağıran dosyanın tamamını sayar
         return 0
 
 

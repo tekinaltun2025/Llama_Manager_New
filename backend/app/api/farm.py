@@ -297,10 +297,11 @@ def _gerekli_gb(id_: str, dosya: Optional[str] = None) -> float:
 
 
 def _slot_baglam(id_: str) -> tuple:
-    """Yuvanın komutundaki bağlam, KV türleri ve paralel istek sayısı."""
-    lines = open(FARM_CONFIG, encoding="utf-8").read().split("\n")
+    """Yuvanın komutundaki bağlam, KV türleri, paralel istek sayısı ve MTP bloklarının yüklenip yüklenmediği."""
+    lines = [l if not l.lstrip().startswith("#") else "" for l in open(FARM_CONFIG, encoding="utf-8").read().split("\n")]
     a, b = _slot_span(lines, id_)
-    metin = "\n".join(l for l in lines[a:b] if not l.lstrip().startswith("#"))
+    metin = "\n".join(lines[a:b])
+    makrolar = re.search(r"^macros:.*?(?=^\S|\Z)", "\n".join(lines), re.M | re.S)
 
     def bul(bayrak, varsayilan):
         m = re.search(rf"(?:^|\s)(?:{bayrak})[ =]+(\S+)", metin)
@@ -310,11 +311,13 @@ def _slot_baglam(id_: str) -> tuple:
         v = bul(bayrak, "")
         return int(v) if v.isdigit() else 0
 
-    return (sayi("-c|--ctx-size"), bul("-ctk|--cache-type-k", ""), bul("-ctv|--cache-type-v", ""), sayi("-np|--parallel"))
+    return (sayi("-c|--ctx-size"), bul("-ctk|--cache-type-k", ""), bul("-ctv|--cache-type-v", ""), sayi("-np|--parallel"),
+            "draft-mtp" in metin + (makrolar.group() if makrolar else ""))
 
 
 def _gufo_gb(arg: list) -> float:
-    dosya = _dosya_gb(gufo_models.secim_dosyalari(arg))  # eksik dosya burada yakalanır
+    # eksik dosya burada yakalanır; Gufo'nun MTP bloklarını yükleyip yüklemediği bilinmiyor, sayılır
+    dosya = _dosya_gb(gufo_models.secim_dosyalari(arg), 0, "", "", 1, True)
     return gufo_models.olculen_gb(GUFO, arg) or dosya
 
 

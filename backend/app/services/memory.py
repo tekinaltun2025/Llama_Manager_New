@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app.i18n import L
 from app.services import user_settings
-from app.services.gguf_metadata import kv_cache_bytes
+from app.services.gguf_metadata import kv_cache_bytes, mtp_bytes
 
 BAGLAM_PAYI = 1.2  # dosya boyutuna eklenen bağlam (KV önbelleği) payı
 PAY_TAVANI = 8 * 1024**3  # büyük modelde %20 gerçeğin çok üstüne çıkar
@@ -18,20 +18,29 @@ def bos_gb() -> float:
         return int(re.search(r"MemAvailable:\s+(\d+)", f.read()).group(1)) / 1024**2
 
 
-def dosya_bayt(path: str) -> int:
-    """Dosya boyutu; çok parçalıysa (-0000K-of-0000N) tüm parçalar. Eksik dosya ya da parça: OSError."""
+def _parcalar(path: str) -> list:
+    """Dosyanın kendisi; çok parçalıysa (-0000K-of-0000N) tüm parçalar. Eksik parça: OSError."""
     path = os.path.realpath(path)
     parts = re.match(r"^(.*)-\d{5}-of-(\d{5})(\.gguf)$", path)
     xs = glob.glob(glob.escape(parts.group(1)) + "-?????-of-" + parts.group(2) + parts.group(3)) if parts else [path]
     if parts and len(xs) != int(parts.group(2)):
         raise FileNotFoundError(path)
-    return sum(os.path.getsize(x) for x in xs)
+    return sorted(xs)
 
 
-def gerekli_gb(paths: list, n_ctx: int = 0, type_k: str = "", type_v: str = "", n_parallel: int = 1) -> float:
+def dosya_bayt(path: str) -> int:
+    """Dosya boyutu, tüm parçalarıyla. Eksik dosya ya da parça: OSError."""
+    return sum(os.path.getsize(x) for x in _parcalar(path))
+
+
+def gerekli_gb(paths: list, n_ctx: int = 0, type_k: str = "", type_v: str = "", n_parallel: int = 1,
+               mtp: bool = False) -> float:
     """Model (+ mmproj) dosyaları + bağlam payı (%20, en çok 8 GiB), GB. Bağlamın kendisi bu paydan büyükse dosyalar + bağlam.
-    `paths[0]` modeldir; bağlam bilinmiyorsa (0) ya da başlık okunamıyorsa yalnızca pay."""
+    `paths[0]` modeldir; bağlam bilinmiyorsa (0) ya da başlık okunamıyorsa yalnızca pay.
+    `mtp`: motor modelin hızlandırma (MTP) bloklarını da yüklüyor; yüklemiyorsa sayılmaz."""
     dosya = sum(dosya_bayt(p) for p in paths)
+    if paths and not mtp:
+        dosya -= mtp_bytes(_parcalar(paths[0]))
     baglam = kv_cache_bytes(os.path.realpath(paths[0]), n_ctx, type_k, type_v, n_parallel) if paths else 0
     return max(min(dosya * BAGLAM_PAYI, dosya + PAY_TAVANI), dosya + baglam) / 1024**3
 

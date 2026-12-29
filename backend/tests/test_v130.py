@@ -88,8 +88,8 @@ def test_slot_context_is_read_from_command(tmp_path, monkeypatch):
     cfg.write_text("models:\n  a:\n    cmd: |\n      x -m a.gguf -c 65536 -np 2\n      # -c 1\n"
                    "      -ctkd f32 -ctk q8_0 --cache-type-v q4_0\n  b:\n    cmd: x -m b.gguf\n")
     monkeypatch.setattr(farm, "FARM_CONFIG", str(cfg))
-    assert farm._slot_baglam("a") == (65536, "q8_0", "q4_0", 2)
-    assert farm._slot_baglam("b") == (0, "", "", 0)
+    assert farm._slot_baglam("a") == (65536, "q8_0", "q4_0", 2, False)
+    assert farm._slot_baglam("b") == (0, "", "", 0, False)
 
 
 def test_estimate_endpoint(tmp_path, monkeypatch):
