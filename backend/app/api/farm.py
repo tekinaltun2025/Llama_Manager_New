@@ -1511,7 +1511,8 @@ async def _npu_calistir(model: str, gerekli: float, hatali: bool):
         await _exec(*SYSTEMCTL, "reset-failed", NPU_UNIT)
     rc, _ = await _exec("systemd-run", *SYSTEMCTL[1:], "--unit", NPU_UNIT.removesuffix(".service"), "--collect",
                         "-p", f"MemoryMax={math.ceil(gerekli) + 4}G", _flm(), "serve", model,
-                        "--host", "127.0.0.1", "--port", str(NPU_PORT))
+                        "--host", "127.0.0.1", "--port", str(NPU_PORT),
+                        *(["--cors-origins", settings.FLM_CORS_ORIGINS] if settings.FLM_CORS_ORIGINS else []))
     if rc != 0:
         raise HTTPException(status_code=502, detail=L("Service could not be started: NPU model", "Servis başlatılamadı: NPU modeli"))
     _npu_beklenen = True

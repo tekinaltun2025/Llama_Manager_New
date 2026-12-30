@@ -2,6 +2,10 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 1.0.48 — 2026-12-30
+### Added
+- `FLM_CORS_ORIGINS` setting: lets the NPU model answer requests that come through a proxy, such as a Tailscale gateway. Applies the next time the NPU model starts.
+
 ## 1.0.47 — 2026-12-29
 ### Fixed
 - Memory check: the speed-up (MTP) part of a model file is no longer counted when the engine does not load it. GLM 5.3 Flash now needs about 99 GB instead of 107 GB.

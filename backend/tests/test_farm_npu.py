@@ -72,11 +72,18 @@ def test_start_refused_when_memory_short(npu):
     assert not any(a[0] == "systemd-run" for a in npu["exec"])
 
 
-def test_start_command(npu):
+def test_start_command(npu, monkeypatch):
+    monkeypatch.setattr(farm.settings, "FLM_CORS_ORIGINS", "")
     assert client.post("/api/farm/npu/start").status_code == 200
     assert npu["exec"][-1] == (
         "systemd-run", "--user", "--unit", "model-farm-npu", "--collect", "-p", "MemoryMax=10G",
         "/x/flm", "serve", "gemma4-it:e4b", "--host", "127.0.0.1", "--port", "52625")
+
+
+def test_start_allows_proxy_origin(npu, monkeypatch):
+    monkeypatch.setattr(farm.settings, "FLM_CORS_ORIGINS", "http://192.0.2.1:52625")
+    assert client.post("/api/farm/npu/start").status_code == 200
+    assert npu["exec"][-1][-2:] == ("--cors-origins", "http://192.0.2.1:52625")
 
 
 def test_stop(npu):

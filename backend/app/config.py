@@ -23,7 +23,7 @@ def _resolve_llama_bin(name: str) -> str:
 class Settings(BaseSettings):
     # Application
     APP_NAME: str = "llama manager"
-    APP_VERSION: str = "1.0.47"
+    APP_VERSION: str = "1.0.48"
     
     # Backend Server
     HOST: str = "0.0.0.0"
@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     LLAMA_BENCH_PATH: str = _resolve_llama_bin("llama-bench")
     # FastFlowLM (NPU) ikilisi; boşsa PATH'e, sonra Lemonade önbelleğine bakılır
     FLM_BIN: str = ""
+    # NPU motoruna vekil üzerinden gelebilecek adresler (virgülle; ör. http://10.0.0.5:52625); boşsa yalnızca bu makine
+    FLM_CORS_ORIGINS: str = ""
     # Çiftlik kart tanımları (JSON); boşsa yerleşik tanımlar (app/farm_defaults.json)
     FARM_DEFINITIONS_FILE: str = ""
     # Ayarlar'daki API listesine eklenecek dış adresler (vekil vb.): "model|ad|adres", ";" ile ayrılır
