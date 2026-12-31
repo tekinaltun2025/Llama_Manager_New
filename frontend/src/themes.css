@@ -316,11 +316,6 @@ html[data-theme='daylight'] .tiles > * {
   border: 0;
   border-radius: 0;
 }
-@media (max-width: 639px) {
-  html[data-theme='daylight'] .tiles.grid-cols-2 > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-}
 html[data-theme='daylight'] .farm-list {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
@@ -416,7 +411,7 @@ html[data-theme='control'] .home {
   display: flex;
   flex-direction: column;
 }
-html[data-theme='control'] .home > :is(h1, .bg-destructive\/10, .memory) {
+html[data-theme='control'] .home > :is(h1, .bg-destructive\/10, .metrics) {
   order: -1;
 }
 html[data-theme='control'] .memory {
@@ -483,9 +478,6 @@ html[data-theme='glass'] {
 }
 html[data-theme='glass'] .font-mono {
   font-family: 'Ubuntu Mono', 'Ubuntu Sans Mono', ui-monospace, monospace;
-}
-html[data-theme='glass'] .tiles .text-2xl {
-  font-size: 1.3rem;
 }
 html[data-theme='glass'] .app {
   background:

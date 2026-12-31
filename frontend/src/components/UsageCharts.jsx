@@ -14,7 +14,7 @@ const AXIS = { fill: 'hsl(var(--muted-foreground))', fontSize: 11 };
 export const locale = (lang) => (lang === 'tr' ? 'tr-TR' : 'en-US');
 export const num = (n, lang) => n.toLocaleString(locale(lang), { maximumFractionDigits: 1 });
 
-function useWidth() {
+export function useWidth() {
   const ref = useRef(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {

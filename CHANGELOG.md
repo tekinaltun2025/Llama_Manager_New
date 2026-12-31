@@ -2,6 +2,14 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 2.0.0 — 2026-12-31
+The app is mature enough to leave the 1.0.x numbering; nothing breaks when updating from 1.0.48.
+### Added
+- Home page: memory, GPU and CPU usage are shown together at the top. Three layouts to choose from in Settings > Design: Three gauges, Large memory (default) and Last 5 minutes. Each layout has its own shapes in all four designs.
+- `GET /api/hardware/history`: CPU, GPU and RAM use of the last 5 minutes, one sample every 5 seconds, kept in memory only.
+### Changed
+- Home page: the separate CPU/GPU/temperature/RAM tiles and the memory bar are replaced by this section.
+
 ## 1.0.48 — 2026-12-30
 ### Added
 - `FLM_CORS_ORIGINS` setting: lets the NPU model answer requests that come through a proxy, such as a Tailscale gateway. Applies the next time the NPU model starts.

@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI):
     hf_downloader.load()  # önceki oturumun indirmeleri (yarım kalanlar duraklatılmış)
     studio_manager.clean_leftovers(settings.MODELS_DIR)
     # Boşta durdurma döngüsü (ayar 0 iken bir şey yapmaz) ve ayarlıysa bir kez başlangıç düzeni
-    tasks = [asyncio.create_task(model_links.loop()), asyncio.create_task(gufo_models.loop(farm.GUFO)), asyncio.create_task(idle.loop()), asyncio.create_task(usage.loop()), asyncio.create_task(farm.apply_startup_preset()), asyncio.create_task(manual.loop(farm.elle_tur))]
+    tasks = [asyncio.create_task(model_links.loop()), asyncio.create_task(gufo_models.loop(farm.GUFO)), asyncio.create_task(idle.loop()), asyncio.create_task(usage.loop()), asyncio.create_task(hardware_monitor.loop()), asyncio.create_task(farm.apply_startup_preset()), asyncio.create_task(manual.loop(farm.elle_tur))]
 
     yield
 

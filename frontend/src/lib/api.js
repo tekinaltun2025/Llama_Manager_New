@@ -65,6 +65,11 @@ export const healthApi = {
   check: () => api.get('/health', { timeout: 5000 }),
 };
 
+// Ana sayfa: son 5 dakikanın CPU, GPU ve RAM yüzdeleri
+export const hardwareApi = {
+  history: () => api.get('/hardware/history'),
+};
+
 // Ana sayfa: anlık hız ve günlük token toplamları
 export const usageApi = {
   get: () => api.get('/usage'),

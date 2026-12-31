@@ -22,3 +22,29 @@ export const useTheme = create((set) => ({
 
 // Bilinmeyen kayıt: CSS de varsayılana düşsün
 document.documentElement.dataset.theme = useTheme.getState().theme;
+
+// Ana sayfa göstergelerinin yerleşimi: tasarım gibi tarayıcı başına saklanır
+const METRICS_KEY = 'lm_metrics';
+export const METRICS = ['gauges', 'memory', 'history'];
+
+function storedMetrics() {
+  try {
+    const v = localStorage.getItem(METRICS_KEY);
+    if (METRICS.includes(v)) return v;
+  } catch {
+    /* depo kapalı */
+  }
+  return 'memory';
+}
+
+export const useMetrics = create((set) => ({
+  metrics: storedMetrics(),
+  setMetrics: (metrics) => {
+    try {
+      localStorage.setItem(METRICS_KEY, metrics);
+    } catch {
+      /* saklanamazsa yalnızca bu oturumda geçerli */
+    }
+    set({ metrics });
+  },
+}));

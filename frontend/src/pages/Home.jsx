@@ -7,45 +7,11 @@ import { usePoll } from '@/hooks/usePoll';
 import { colorFor } from '@/lib/colors';
 import { gibToGb } from '@/lib/utils';
 import ApiAddresses from '@/components/ApiAddresses';
-import MemoryBar from '@/components/MemoryBar';
+import Metrics from '@/components/Metrics';
 import { SpeedChart, DailyChart, num } from '@/components/UsageCharts';
 
 const DURUM = { uretiyor: 'bg-success-strong/15 text-success', okuyor: 'bg-warning-strong/15 text-warning' };
 const CARD = 'rounded-xl border border-border bg-card p-4 sm:p-5';
-
-function Tile({ label, value, fill, hint }) {
-  return (
-    <div className="rounded-xl border border-border bg-card p-4" title={hint || undefined}>
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 text-2xl font-semibold">{value}</div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-primary/20">
-        <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, fill || 0)}%` }} />
-      </div>
-    </div>
-  );
-}
-
-function Resources() {
-  const { t, lang } = useT();
-  const hw = useModelStore((s) => s.hardware);
-  const known = hw.ram_total > 0; // ilk telemetri gelmeden sıfır gösterilmez
-  const show = (v, unit) => (known && v != null ? `${num(v, lang)}${unit}` : '–');
-  const gb = (mib) => num(gibToGb(mib / 1024), lang);
-  return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">{t('home.resources')}</h2>
-      <div className="tiles grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
-        <Tile label="CPU" value={show(hw.cpu_percent, '%')} fill={hw.cpu_percent} />
-        <Tile label="GPU" value={show(hw.gpu_util, '%')} fill={hw.gpu_util} hint={hw.gpu_name} />
-        <Tile label={t('home.gpuTemp')} value={show(hw.gpu_temp, '°C')} fill={hw.gpu_temp} />
-        <Tile label="RAM" value={known ? `${gb(hw.ram_used)} / ${gb(hw.ram_total)} GB` : '–'} fill={hw.ram_percent} />
-        {hw.gpu_backend !== 'ROCm/UMA' && hw.vram_total > 0 && (
-          <Tile label="VRAM" value={`${gb(hw.vram_used)} / ${gb(hw.vram_total)} GB`} fill={hw.vram_percent} />
-        )}
-      </div>
-    </section>
-  );
-}
 
 // Açık ve yüklenen modeller: çiftlik kartları, NPU, vLLM ve Runner süreçleri
 function loadedModels(farm, live) {
@@ -197,13 +163,8 @@ export default function Home() {
       {(failed.farm || failed.usage) && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{t('home.err')}</div>
       )}
-      <Resources />
-      {(farm || !failed.farm) && (
-        <>
-          <MemoryBar memory={farm?.bellek} />
-          <LoadedModels farm={farm} usage={usage} />
-        </>
-      )}
+      <Metrics memory={failed.farm ? null : farm?.bellek} />
+      {(farm || !failed.farm) && <LoadedModels farm={farm} usage={usage} />}
       {usage && <Charts usage={usage} />}
       <section className={`${CARD} space-y-3`}>
         <h2 className="text-lg font-semibold">{t('settings.api.title')}</h2>

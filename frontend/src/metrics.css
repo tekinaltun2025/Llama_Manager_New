@@ -1,0 +1,239 @@
+/* Ana sayfanın bellek, GPU ve CPU bölümü (components/Metrics.jsx).
+   Kenar çubuğu boş yeri değiştirdiği için kırılımlar ekrana değil bölümün genişliğine bakar. */
+.metrics {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.metrics .m-row,
+.metrics .m-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.metrics svg {
+  display: block;
+}
+.metrics svg text {
+  fill: hsl(var(--muted-foreground));
+  font-size: 11px;
+  font-family: inherit;
+}
+.metrics .m-wide {
+  min-width: 0;
+}
+.metrics .m-lab {
+  font-size: 13px;
+  color: hsl(var(--muted-foreground));
+}
+.metrics .m-val {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.metrics .m-line > .m-val,
+.metrics .m-val.m-one {
+  white-space: nowrap;
+}
+.metrics .m-val small {
+  font-size: 14px;
+  font-weight: 400;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+.metrics .m-sub {
+  font-size: 12.5px;
+  color: hsl(var(--muted-foreground));
+  line-height: 1.5;
+}
+.metrics .m-leg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  font-size: 12.5px;
+  color: hsl(var(--muted-foreground));
+}
+.metrics .m-leg span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.metrics .m-leg i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+.metrics .m-leg i.m-free {
+  outline: 1px solid hsl(var(--border));
+}
+.metrics .m-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.metrics .m-line > .m-val {
+  margin-left: auto;
+}
+
+/* A: göstergeler */
+.metrics .m-cell {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  min-width: 0;
+}
+.metrics .m-cell > svg {
+  flex: none;
+}
+.metrics .m-text {
+  flex: 1;
+  min-width: 0;
+}
+.metrics .m-cell .m-leg {
+  flex-direction: column;
+  margin-top: 6px;
+}
+
+/* Üç hücre aynı dizilişte: yer varsa yazı göstergenin yanında, yoksa hepsinde altında */
+@container (max-width: 479px) {
+  .metrics .m-cell .m-val {
+    font-size: 24px;
+  }
+}
+@container (min-width: 480px) and (max-width: 659px) {
+  .metrics .m-cell {
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .metrics .m-text {
+    flex: none;
+    width: 100%;
+  }
+}
+@container (min-width: 821px) and (max-width: 979px) {
+  .metrics .m-cell {
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .metrics .m-text {
+    flex: none;
+    width: 100%;
+  }
+}
+/* gün ışığının göstergesi daha geniş */
+@container (min-width: 980px) and (max-width: 1119px) {
+  html[data-theme='daylight'] .metrics .m-cell {
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  html[data-theme='daylight'] .metrics .m-text {
+    flex: none;
+    width: 100%;
+  }
+}
+
+/* B: büyük bellek */
+.metrics .m-big {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+.metrics .m-two {
+  min-width: 0;
+}
+.metrics .m-small {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 8px;
+  padding: 12px 18px;
+}
+.metrics .m-small .m-line > .m-sub {
+  flex: 1 1 auto;
+  text-align: center;
+}
+
+/* C: son 5 dakika */
+.metrics .m-chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  padding: 14px 18px;
+  min-width: 0;
+}
+.metrics .m-chart .m-leg {
+  font-size: 12px;
+}
+.metrics .m-chart svg {
+  touch-action: pan-y;
+}
+.metrics .m-empty {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+.metrics .m-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+.metrics .m-at {
+  overflow: hidden;
+  color: hsl(var(--foreground));
+}
+
+/* Gün ışığı: A ve C tek şeritte, aralarında çizgi */
+html[data-theme='daylight'] .metrics .m-joined {
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-xl);
+  background: hsl(var(--border));
+}
+html[data-theme='daylight'] .metrics .m-joined > * {
+  border: 0;
+  border-radius: 0;
+}
+
+/* Orta: bellek tam genişlik, GPU ve CPU altında yan yana */
+@container (min-width: 480px) {
+  .metrics .m-joined {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metrics .m-joined > .m-mem {
+    grid-column: 1 / -1;
+  }
+  .metrics .m-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Geniş: tasarım resimlerindeki gibi */
+@container (min-width: 821px) {
+  .metrics.m-gauges .m-row {
+    grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  }
+  .metrics.m-history .m-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .metrics .m-joined > .m-mem {
+    grid-column: auto;
+  }
+  .metrics.m-memory .m-row {
+    grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  }
+  .metrics .m-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

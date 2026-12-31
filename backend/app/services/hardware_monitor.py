@@ -1,13 +1,16 @@
+import asyncio
 import glob
 import os
 import psutil
 import subprocess
 import time
+from collections import deque
 from datetime import datetime
 from typing import Optional, Dict, Any
 from app.models.schemas import HardwareMetrics
 
 CARD_GLOBS = ("/sys/class/drm/card[0-9]", "/sys/class/drm/card[0-9][0-9]")
+HISTORY_STEP = 5  # sn
 
 
 def _read_int(path: str) -> Optional[int]:
@@ -33,6 +36,7 @@ class HardwareMonitor:
         self._detect_gpu()
         self._cpu_times = None
         self._cpu_percent = 0.0
+        self.history = deque(maxlen=61)  # son 5 dakika, yalnızca bellekte
 
     # ── tespit ────────────────────────────────────────────────────────────────
     def _detect_gpu(self):
@@ -76,11 +80,7 @@ class HardwareMonitor:
         ram_total = round(mem.total / (1024 ** 2))
         ram_percent = round(mem.percent, 1)
 
-        gpu_metrics: Dict[str, Any] = {}
-        if self._gpu_type == "nvidia":
-            gpu_metrics = self._get_nvidia_metrics()
-        elif self._gpu_type == "amd":
-            gpu_metrics = self._get_amd_metrics()
+        gpu_metrics = self._gpu_metrics()
 
         return HardwareMetrics(
             timestamp=datetime.now(),
@@ -91,6 +91,32 @@ class HardwareMonitor:
             ram_percent=ram_percent,
             **gpu_metrics,
         )
+
+    def _gpu_metrics(self) -> Dict[str, Any]:
+        if self._gpu_type == "nvidia":
+            return self._get_nvidia_metrics()
+        if self._gpu_type == "amd":
+            return self._get_amd_metrics()
+        return {}
+
+    # ── geçmiş ────────────────────────────────────────────────────────────────
+    def sample(self):
+        # CPU için _cpu_usage kullanılmaz: canlı telemetrinin ölçüm aralığını bozar
+        self.history.append({
+            "t": time.time(),
+            "cpu": psutil.cpu_percent(interval=None),
+            "gpu": self._gpu_metrics().get("gpu_util"),
+            "ram": psutil.virtual_memory().percent,
+        })
+
+    async def loop(self):
+        psutil.cpu_percent(interval=None)  # ilk çağrı yalnızca taban alır
+        while True:
+            await asyncio.sleep(HISTORY_STEP)
+            try:
+                self.sample()  # ayrı iş parçacığında değil: psutil CPU tabanını iş parçacığı başına tutar
+            except Exception as e:
+                print(f"Hardware sampling failed: {e}")
 
     def _cpu_usage(self) -> float:
         """Ölçümler arası delta; 0.1 sn bloklamadan gerçek kullanım yüzdesi verir."""

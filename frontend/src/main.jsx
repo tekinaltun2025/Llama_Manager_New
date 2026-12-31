@@ -4,6 +4,7 @@ import App from './App.jsx';
 import { LanguageProvider } from '@/lib/i18n';
 import './index.css';
 import './themes.css';
+import './metrics.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
