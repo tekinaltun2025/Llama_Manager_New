@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 2.0.0** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 2.0.1** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Advanced start |
 |---|---|

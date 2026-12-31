@@ -2,6 +2,21 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 2.0.1 — 2026-12-31
+
+### Added
+- Farm: "Run at startup" on every mode (Daily, Deep dive, Media) and on every model card, NPU and Safetensors included. If a mode is ticked, only that mode starts; otherwise the ticked models start one after another. Only one mode can be ticked, and models that cannot stay open together untick each other.
+- If something could not be started, the reason is shown on the Farm page.
+
+### Changed
+- Startup now runs once per computer start, not each time the panel restarts. It waits for the model service and for model files on a disk that is connected later (up to 10 minutes).
+- Whatever you start, stop or untick while startup is still working wins over it.
+- "Turn all off" can no longer be chosen as the startup preset.
+
+### Fixed
+- The startup preset was skipped after a computer start, because the panel came up before the model service.
+- Saving the Settings page sends only what you changed, so an old tab no longer overwrites a choice made on the Farm page.
+
 ## 2.0.0 — 2026-12-31
 The app is mature enough to leave the 1.0.x numbering; nothing breaks when updating from 1.0.48.
 ### Added

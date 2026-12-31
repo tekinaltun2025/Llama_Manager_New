@@ -15,6 +15,9 @@ def _settings_file(tmp_path, monkeypatch):
     usage.reset()
     monkeypatch.setattr(manual, "FILE", str(tmp_path / "data" / "manual_models.json"))
     manual._durum.clear()
+    monkeypatch.setattr(farm, "ACILIS_FILE", str(tmp_path / "data" / "startup_boot.json"))
+    farm._acilis_hatalari.clear()
+    monkeypatch.setattr(farm, "_acilis_iptal", False)
     monkeypatch.setattr(farm, "SWAP", "http://127.0.0.1:9")  # canlı llama-swap'a dokunulmaz
     monkeypatch.setattr(settings, "MODEL_SOURCE_DIRS", "")  # gerçek LM Studio klasörü taranmaz
     monkeypatch.setattr(farm, "_basla_kilidi", asyncio.Lock())  # her test kendi olay döngüsünde

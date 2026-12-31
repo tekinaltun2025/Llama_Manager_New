@@ -88,6 +88,8 @@ export const farmApi = {
   runnerStop: (ad) => api.post(`/farm/runner/${encodeURIComponent(ad)}/stop`),
   log: (id) => api.get(`/farm/${id}/log`),
   autoRestart: (id, on) => api.post(`/farm/${id}/auto-restart`, { on }),
+  startupCard: (id, on) => api.post(`/farm/${id}/startup`, { on }),
+  startupPreset: (ad, on) => api.post(`/farm/preset/${ad}/startup`, { on }),
   // Deneme kutusu: ses/görsel dosyası ya da okunacak yazı (tts ses döndürür)
   tryFile: (id, file) => {
     const f = new FormData();

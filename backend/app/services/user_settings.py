@@ -15,6 +15,7 @@ DEFAULTS = {
     "idle_unload_minutes": 0,
     "startup_preset": None,
     "auto_restart": [],  # düşerse geri kaldırılacak çiftlik kartları
+    "startup_cards": [],  # açılışta çalıştırılacak kartlar (kombin seçiliyse yok sayılır)
     "saved_modes": {},  # düzen kimliği -> [{"id": kart, "model": model ya da None}]
 }
 RANGES = {
@@ -30,7 +31,7 @@ def _check(key, value, presets) -> bool:
         return value in ("en", "tr")
     if key == "startup_preset":
         return value is None or (isinstance(value, str) and (presets is None or value in presets))
-    if key == "auto_restart":
+    if key in ("auto_restart", "startup_cards"):
         return isinstance(value, list) and all(isinstance(i, str) for i in value)
     if key == "saved_modes":
         return isinstance(value, dict) and all(

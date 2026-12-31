@@ -212,6 +212,24 @@ export default function Farm() {
     run(`${p.ad}:save`, () => farmApi.savePreset(p.ad));
   };
 
+  // "Açılışta çalıştır" kutusu; kombin seçiliyken kartlardaki işaret soluk görünür (yine tıklanır)
+  const kombin = data?.duzenler?.find((p) => p.acilis);
+  const acilisKutusu = (key, on, save, soluk) => (
+    <label className={`flex items-center gap-2 text-xs text-muted-foreground ${soluk ? 'opacity-50' : ''}`} title={t('farm.atStartupHint')}>
+      <input
+        type="checkbox"
+        checked={!!on}
+        disabled={busy !== null}
+        onChange={(e) => {
+          const v = e.target.checked;
+          run(`${key}:startup`, () => save(v));
+        }}
+        className="accent-primary"
+      />
+      {t('farm.atStartup')}
+    </label>
+  );
+
   // NPU ve Safetensors kartı: modeli kendi biriminde açılan kartlar (bileşen değil: 3 sn'lik yenilemede seçim kutusu kapanmasın)
   const birimKart = (n, setModel, noModel) => {
     if (!n) return null;
@@ -245,6 +263,9 @@ export default function Farm() {
           </select>
         )}
         {acik && <div className="text-xs text-muted-foreground font-mono">{t('farm.npu.address', { url: n.adres })}</div>}
+        <div className="farm-auto">
+          {acilisKutusu(n.id, n.acilis, (v) => farmApi.startupCard(n.id, v), !!kombin)}
+        </div>
         <div className="farm-foot flex items-center justify-between">
           <span className="text-xs text-muted-foreground font-mono">{n.bellek_gb != null ? `${gibToGb(n.bellek_gb)} GB` : ''}</span>
           <div className="flex items-center gap-2">
@@ -276,6 +297,9 @@ export default function Farm() {
       )}
       {data?.tanim_hatasi && (
         <div className="rounded-lg border border-warning-strong/40 bg-warning-strong/10 px-3 py-2 text-sm">{data.tanim_hatasi}</div>
+      )}
+      {data?.acilis_hatasi && (
+        <div className="rounded-lg border border-warning-strong/40 bg-warning-strong/10 px-3 py-2 text-sm break-words">{data.acilis_hatasi}</div>
       )}
 
       <MemoryBar memory={data?.bellek} />
@@ -315,6 +339,7 @@ export default function Farm() {
                   {t('common.start')}
                 </button>
               </div>
+              {acilisKutusu(p.ad, p.acilis, (v) => farmApi.startupPreset(p.ad, v))}
             </div>
           ) : (
             <button
@@ -333,6 +358,9 @@ export default function Farm() {
         )}
       </div>
 
+      {kombin && [...data.ogeler, data.npu, data.vllm].some((o) => o?.acilis) && (
+        <p className="text-xs text-muted-foreground">{t('farm.atStartupPreset', { name: kombin.baslik })}</p>
+      )}
       <div className="farm-list grid gap-3 md:grid-cols-2">
         {data?.ogeler.map((o, i) => {
           const d = DURUM[o.durum] || DURUM.kapali;
@@ -383,21 +411,24 @@ export default function Farm() {
                   ))}
                 </select>
               )}
-              {o.otomatik != null && (
-                <label className="farm-auto flex items-center gap-2 text-xs text-muted-foreground" title={t('farm.autoRestartHint')}>
-                  <input
-                    type="checkbox"
-                    checked={o.otomatik}
-                    disabled={busy !== null}
-                    onChange={(e) => {
-                      const on = e.target.checked;
-                      run(`${o.id}:auto`, () => farmApi.autoRestart(o.id, on));
-                    }}
-                    className="accent-primary"
-                  />
-                  {t('farm.autoRestart')}
-                </label>
-              )}
+              <div className="farm-auto space-y-1">
+                {o.otomatik != null && (
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground" title={t('farm.autoRestartHint')}>
+                    <input
+                      type="checkbox"
+                      checked={o.otomatik}
+                      disabled={busy !== null}
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        run(`${o.id}:auto`, () => farmApi.autoRestart(o.id, on));
+                      }}
+                      className="accent-primary"
+                    />
+                    {t('farm.autoRestart')}
+                  </label>
+                )}
+                {acilisKutusu(o.id, o.acilis, (v) => farmApi.startupCard(o.id, v), !!kombin)}
+              </div>
               <div className="farm-foot flex items-center justify-between">
                 <span className="text-xs text-muted-foreground font-mono">
                   {o.bellek_gb != null

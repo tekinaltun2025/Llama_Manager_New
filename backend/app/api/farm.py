@@ -8,6 +8,8 @@ import re
 import shutil
 import signal
 import time
+from contextvars import ContextVar
+from functools import partial
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -17,7 +19,7 @@ from fastapi import APIRouter, Body, HTTPException, Request, Response
 from starlette.datastructures import UploadFile
 
 from app.config import settings
-from app.i18n import L
+from app.i18n import L, set_lang
 from app.services.gguf_metadata import find_mmproj, is_listable_model
 from app.services.hardware_monitor import hardware_monitor
 from app.services import gufo_models, manual, memory, model_links, user_settings, vllm
@@ -200,6 +202,16 @@ _basla_kilidi = asyncio.Lock()  # bellek denetimi + başlatma tek parça: eşzam
 _hatalar: dict = {}  # id -> son başlatma hatası (llama-swap /running hatayı bildirmez)
 _tasks: set = set()
 _gufo_hazirlik = {"ad": None, "hata": None}  # hazırlanan Loom paketi ve son hazırlık hatası
+ACILIS_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "data", "startup_boot.json")  # son açılışın boot_id'si
+ACILIS_ARA = 3  # llama-swap ve yükleme yoklaması arası (sn)
+ACILIS_SWAP_TUR = 100  # llama-swap en çok 5 dk beklenir
+ACILIS_YUKLEME_TUR = 300  # bir yükleme en çok 15 dk beklenir
+ACILIS_DOSYA_ARA = 15  # eksik model dosyası (diski sonradan bağlanır) yeniden denenir
+ACILIS_DOSYA_TUR = 40  # en çok 10 dk
+_acilis_hatalari: list = []
+# açılışın kendi başlatma çağrısında "hâlâ uygun mu" sorusu; None: kullanıcının çağrısı
+_acilis_sarti: ContextVar = ContextVar("acilis_sarti", default=None)
+_acilis_iptal = False  # kullanıcı elle düzen uyguladı: açılışın geri kalanı yapılmaz
 
 
 def _slot_span(lines: list, id_: str):
@@ -657,15 +669,21 @@ async def status():
         bellek["dilimler"] = [{"id": i, "ad": a, "gb": round(g, 1)} for i, a, g in
                               [("system", L("System and apps", "Sistem ve uygulamalar"), sistem)] + acik
                               + [("free", L("Free", "Boş"), bellek["bos_gb"])]]
-    kayitlar = user_settings.load(PRESETS)["saved_modes"]
+    ayar = user_settings.load(PRESETS)
+    kayitlar = ayar["saved_modes"]
+    for i, o in zip([*ITEMS, "npu", "vllm"], [*items, npu, *([v] if v else [])]):
+        o["acilis"] = i in ayar["startup_cards"]
     return {"ogeler": items, "npu": npu, "vllm": v, "runner": runner, "bellek": bellek, "modeller": _modeller(),
             "gufo_modeller": [{"dosya": m["dosya"], "ad": m["ad"], "harici": any(map(model_links.is_external, m["dosyalar"]))}
                               for m in gufo_models.MODELLER],
             "duzenler": [{"ad": k, "baslik": L(*a), "not": L(*n), "kaydedilebilir": k not in TUMUNU_KAPAT,
+                          "acilis": k == ayar["startup_preset"] and k not in TUMUNU_KAPAT,
                           "kayitli": [_kayit_etiketi(e) for e in kayitlar[k]] if k in kayitlar and k not in TUMUNU_KAPAT else None}
                          for k, (a, n) in PRESET_ADLARI.items()],
             "tanim_hatasi": L("Farm definitions file ignored, using built-in defaults: ",
                               "Çiftlik tanım dosyası yok sayıldı, yerleşik tanımlar kullanılıyor: ") + DEFS_HATA if DEFS_HATA else None,
+            "acilis_hatasi": L("Run at startup failed: ", "Açılışta çalıştırılamadı: ") + "; ".join(_acilis_hatalari)
+            if _acilis_hatalari else None,
             "stt_modeller": [{"dosya": f, "ad": os.path.splitext(f)[0], "harici": model_links.is_external(yol)}
                              for f, yol in sorted(_stt_modeller().items(), key=lambda x: x[0].lower())]}
 
@@ -1056,12 +1074,18 @@ async def _kayitli_baslat(ad: str, kayit: list):
 
 @router.post("/preset/{ad}")
 async def preset(ad: str):
+    global _acilis_iptal
     _known(PRESETS, ad)
+    if _acilis_sarti.get() is None:
+        _acilis_iptal = True
+    _hata_temizle()
     basla = [i for e, i in PRESETS[ad] if e == "start" and ITEMS[i][2] == "model"]
     if all(e == "stop" for e, _ in PRESETS[ad]) and (
             ad in TUMUNU_KAPAT or ad not in user_settings.load(PRESETS)["saved_modes"]):
         return await _preset(ad, basla)  # yalnızca durduran düzen başlatma kilidini beklemez
     async with _basla_kilidi:
+        if await _acilis_vazgec():
+            return {"durum": "atlandi"}
         # kayıt kilit içinde okunur: sırada öndeki Kaydet sayılır
         kayit = None if ad in TUMUNU_KAPAT else user_settings.load(PRESETS)["saved_modes"].get(ad)
         if kayit:
@@ -1362,35 +1386,283 @@ async def addresses() -> list:
     return out
 
 
+async def _baska_calisiyor(ad: str, ayar: dict, running: dict) -> bool:
+    """Düzenin kaydında olmayan bir şey çalışıyor mu? (kayıtsız düzende: herhangi bir şey)"""
+    ogeler = [await _item_status(i, running) for i in ITEMS]
+    acik = set(running) | {i for i, o in zip(ITEMS, ogeler) if o["durum"] not in ("kapali", "hata")}
+    if (await _unit(NPU_UNIT))[0] not in ("", "inactive", "failed"):
+        acik.add("npu")
+    if vllm.motor() and (await _unit(vllm.CFG["unit"]))[0] not in ("", "inactive", "failed"):
+        acik.add("vllm")
+    kayit = [] if ad in TUMUNU_KAPAT else ayar.get("saved_modes", {}).get(ad, [])
+    return bool(process_manager.get_all_processes() or acik - {e["id"] for e in kayit})
+
+
 async def apply_startup_preset() -> Optional[str]:
-    """Panel açılışında Ayarlar'daki başlangıç düzenini bir kez uygular. Yalnızca ayar seçiliyse,
-    hiçbir şey çalışmıyorsa ve bellek yetiyorsa (düzenin kendi denetimi). Varsayılan: yok."""
+    """Ayarlar'daki başlangıç düzenini bir kez uygular. Yalnızca ayar seçiliyse, çalışan bir şey yoksa
+    (kayıtlı düzende: çalışanların hepsi kayıttaysa) ve bellek yetiyorsa (düzenin kendi denetimi). Varsayılan: yok."""
     ayar = user_settings.load(PRESETS)
     ad = ayar["startup_preset"]
     if not ad:
         return None
-    if set(manual.load()) & set(ayar["auto_restart"]) or process_manager.dropped:
-        print(f"Startup preset '{ad}' skipped: a dropped model comes back instead.")
+
+    def atla(en, tr):
+        _acilis_hata(L(*PRESET_ADLARI[ad][0]), L(en, tr))
         return "skipped"
+
+    # yalnızca gerçekten düşmüş olan sayılır: açık duran model de elle açılanlar listesinde olabilir
+    if set(manual.load()) & set(ayar["auto_restart"]) - set(await _swap_running()) or process_manager.dropped:
+        return atla("skipped, a dropped model comes back instead", "atlandı, onun yerine düşen model geri geliyor")
     try:  # llama-swap henüz ayakta değilse "hiçbir şey çalışmıyor" sanılmasın
         (await _swap("GET", "/running")).raise_for_status()
     except Exception:
-        print(f"Startup preset '{ad}' skipped: llama-swap is not reachable.")
-        return "skipped"
-    running = await _swap_running()
-    ogeler = [await _item_status(i, running) for i in ITEMS]
-    if (running or process_manager.get_all_processes() or any(o["durum"] not in ("kapali", "hata") for o in ogeler)
-            or (await _unit(NPU_UNIT))[0] not in ("", "inactive", "failed")
-            or (vllm.motor() and (await _unit(vllm.CFG["unit"]))[0] not in ("", "inactive", "failed"))):
-        print(f"Startup preset '{ad}' skipped: something is already running.")
-        return "skipped"
+        return atla("skipped, llama-swap is not reachable", "atlandı, llama-swap'a ulaşılamıyor")
+    if await _baska_calisiyor(ad, ayar, await _swap_running()):
+        return atla("skipped, something is already running", "atlandı, çalışan başka bir şey var")
     try:
-        await preset(ad)
+        if (await preset(ad) or {}).get("durum") == "atlandi":
+            return "skipped"
     except HTTPException as e:
-        print(f"Startup preset '{ad}' not applied: {e.detail}")
+        _acilis_hata(L(*PRESET_ADLARI[ad][0]), e.detail)
         return "failed"
     print(f"Startup preset applied: {ad}")
     return ad
+
+
+# --- Açılışta çalıştır ---
+
+def _hata_temizle():
+    """Kullanıcı elle bir şey başlattı ya da seçimi değiştirdi: eski açılış hatası gösterilmez."""
+    if _acilis_sarti.get() is None:
+        _acilis_hatalari.clear()
+
+
+def _acilis_hata(ad: str, neden: str):
+    if _acilis_iptal:
+        return
+    _acilis_hatalari.append(f"{ad}: {neden}")
+    print(f"Run at startup: {ad}: {neden}")
+
+
+def _neden(e: Exception) -> str:
+    return e.detail if isinstance(e, HTTPException) else type(e).__name__
+
+
+async def _uyu(sn: float):
+    await asyncio.sleep(sn)
+
+
+def _acilis_isareti() -> bool:
+    """Bu bilgisayar açılışında ilk kez mi? İşareti yazar; okunamıyor ya da yazılamıyorsa hiçbir şey başlatılmaz."""
+    boot = manual._boot()
+    if not boot:
+        return False
+    try:
+        with open(ACILIS_FILE, encoding="utf-8") as f:
+            if f.read().strip() == boot:
+                return False
+    except (OSError, ValueError):
+        pass
+    try:
+        os.makedirs(os.path.dirname(ACILIS_FILE), exist_ok=True)
+        with open(ACILIS_FILE + ".tmp", "w", encoding="utf-8") as f:
+            f.write(boot)
+        os.replace(ACILIS_FILE + ".tmp", ACILIS_FILE)
+    except OSError as e:
+        print(f"Run at startup skipped, boot marker could not be written: {e}")
+        return False
+    return True
+
+
+def _durum_secimi(yol: str) -> Optional[str]:
+    """NPU / Safetensors durum dosyasındaki seçim; listede olup olmadığına bakmaz."""
+    try:
+        with open(yol, encoding="utf-8") as f:
+            model = json.load(f)["model"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return model if isinstance(model, str) else None
+
+
+async def _eksik_model(id_: str, model: Optional[str] = None) -> Optional[str]:
+    """Kartın modeli henüz diskte yoksa adı (diski sonradan bağlanabilir). Başka sorunlar None: onları
+    başlatma kendisi bildirir. `model`: kayıtlı düzendeki; None: karttaki seçim."""
+    if id_ == "npu":
+        info = await _npu_info()
+        model = model or _durum_secimi(NPU_JSON)
+        return model if info["uygun"] and model and model not in info["modeller"] else None
+    if id_ == "vllm":
+        if not vllm.motor():
+            return None
+        model = model or _durum_secimi(vllm.CFG["state_file"])
+        return model if model and model not in vllm.models() else None
+    if id_ not in ITEMS or ITEMS[id_][2] not in ("model", "stt"):
+        return None
+    tur = ITEMS[id_][2]
+    simdiki = os.path.basename(_stt_yol()) if tur == "stt" else _slot_model(id_)
+    if model and model != simdiki:
+        if id_ == GUFO_ID:
+            modeller = gufo_models.MODELLER or await asyncio.to_thread(gufo_models.listele, GUFO)
+            var = any(m["dosya"] == model for m in modeller)
+        elif tur == "stt":
+            var = model in _stt_modeller()
+        else:
+            var = model in _listable() and os.path.isfile(os.path.join(settings.MODELS_DIR, model))
+        return None if var else model
+    try:
+        yollar = [_stt_yol()] if tur == "stt" else _slot_files(id_)
+    except FileNotFoundError:
+        return simdiki if id_ == GUFO_ID else None  # Gufo paketi henüz görünmüyor
+    except (OSError, TypeError):
+        return None
+    for yol in yollar:
+        try:
+            memory.dosya_bayt(yol)
+        except OSError:
+            return os.path.basename(yol)
+    return None
+
+
+async def _yukleme_bekle():
+    """Süren yükleme bitene dek bekler: NPU ile ekran kartı aynı anda ağır yüklenmez."""
+    for _ in range(ACILIS_YUKLEME_TUR):
+        running = await _swap_running()
+        v = await _vllm_info()
+        if not (_loading or "starting" in running.values() or (await _npu_info())["durum"] == "yukleniyor"
+                or (v and v["durum"] == "yukleniyor")):
+            return
+        await _uyu(ACILIS_ARA)
+    raise HTTPException(status_code=409, detail=L("loading did not finish in time", "yükleme zamanında bitmedi"))
+
+
+async def _acilis_durumu(id_: str, running: dict) -> dict:
+    if id_ == "npu":
+        return await _npu_info()
+    if id_ == "vllm":
+        return await _vllm_info() or {"durum": "kapali", "hata": None}
+    return await _item_status(id_, running)
+
+
+async def _acilis_vazgec() -> bool:
+    """Açılışın başlatması: kilit alındıktan sonra, bir şey değiştirmeden önce yeniden sorulur."""
+    sart = _acilis_sarti.get()
+    return sart is not None and not await sart()
+
+
+async def _acilis_cagir(sart, cagri):
+    jeton = _acilis_sarti.set(sart)
+    try:
+        return await cagri()
+    finally:
+        _acilis_sarti.reset(jeton)
+
+
+# Aşağıdaki iki denetimde beklemeler önce: kullanıcının Durdur'u, işareti ve iptali en son okunur.
+async def _kart_uygun(id_: str) -> bool:
+    running = await _swap_liste()
+    acik = (await _acilis_durumu(id_, running))["durum"] in ("acik", "yukleniyor")
+    return not (acik or _acilis_iptal or id_ in _durdurulan or id_ not in user_settings.load(PRESETS)["startup_cards"]
+                or any(r in running or r in _loading for r in [id_, *SWAP_PARTNER.get(id_, [])]))
+
+
+async def _kombin_uygun(ad: str, ids: set) -> bool:
+    baska = await _baska_calisiyor(ad, user_settings.load(PRESETS), await _swap_liste())
+    return not (baska or _acilis_iptal or ids & _durdurulan or user_settings.load(PRESETS)["startup_preset"] != ad)
+
+
+async def _acilis_karti(id_: str) -> Optional[str]:
+    """Bir kartı açar ve yüklemesini bekler. Model dosyası henüz yoksa adını döndürür (yeniden denenir).
+    Zaten açıksa ya da birlikte açık kalamayanı açıksa dokunmaz."""
+    if _acilis_iptal:
+        return None
+    await _yukleme_bekle()
+    if not await _kart_uygun(id_):
+        return None
+    if eksik := await _eksik_model(id_):
+        return eksik
+    cagri = npu_start if id_ == "npu" else vllm_start if id_ == "vllm" else partial(start, id_)
+    await _acilis_cagir(partial(_kart_uygun, id_), cagri)
+    await _yukleme_bekle()
+    sonuc = await _acilis_durumu(id_, await _swap_running())
+    if sonuc["durum"] == "hata":
+        _acilis_hata(_kart_adi(id_), sonuc["hata"])
+    return None
+
+
+async def _acilis_kartlar():
+    secili = user_settings.load(PRESETS)["startup_cards"]
+    bekleyen = [i for i in [*ITEMS, "npu", "vllm"] if i in secili]
+    for tur in range(ACILIS_DOSYA_TUR + 1):
+        eksik = {}
+        for id_ in bekleyen:
+            try:
+                if yok := await _acilis_karti(id_):
+                    eksik[id_] = yok
+            except Exception as e:  # biri düşse de diğerleri sürer
+                _acilis_hata(_kart_adi(id_), _neden(e))
+        bekleyen = list(eksik)
+        if not bekleyen:
+            return
+        if tur < ACILIS_DOSYA_TUR:
+            await _uyu(ACILIS_DOSYA_ARA)
+    for id_, yok in eksik.items():
+        _acilis_hata(_kart_adi(id_), L(f"model file not found: {yok}", f"model dosyası bulunamadı: {yok}"))
+
+
+async def _acilis_kombin(ad: str):
+    """Kombinin modellerinden biri henüz diskte yoksa bekler, sonra düzeni uygular."""
+    for tur in range(ACILIS_DOSYA_TUR + 1):
+        ayar = user_settings.load(PRESETS)
+        kayit = None if ad in TUMUNU_KAPAT else ayar["saved_modes"].get(ad)
+        istenen = ([(e["id"], e["model"]) for e in kayit] if kayit
+                   else [(i, None) for e, i in PRESETS[ad] if e == "start"])
+        if _acilis_iptal or ayar["startup_preset"] != ad or _durdurulan & {i for i, _ in istenen}:
+            return
+        eksik = None
+        for id_, model in istenen:
+            if yok := await _eksik_model(id_, model):
+                eksik = f"{_kart_adi(id_)}: {yok}"
+                break
+        if not eksik:
+            sart = partial(_kombin_uygun, ad, {i for i, _ in istenen})
+            if await _acilis_cagir(sart, apply_startup_preset) == ad:
+                await _yukleme_bekle()  # yükleme hatası arka planda çıkar
+                running = await _swap_running()
+                for id_, _ in istenen:
+                    sonuc = await _acilis_durumu(id_, running)
+                    if sonuc["durum"] == "hata":
+                        _acilis_hata(_kart_adi(id_), sonuc["hata"])
+            return
+        if tur < ACILIS_DOSYA_TUR:
+            await _uyu(ACILIS_DOSYA_ARA)
+    _acilis_hata(L(*PRESET_ADLARI[ad][0]), L(f"model file not found: {eksik}", f"model dosyası bulunamadı: {eksik}"))
+
+
+async def acilis():
+    """Panel görevi: bilgisayar açılışı başına bir kez açılış seçimini çalıştırır (kombin, yoksa kartlar)."""
+    try:
+        if not _acilis_isareti():
+            return
+        ayar = user_settings.load(PRESETS)
+        set_lang(ayar["language"])
+        if not ayar["startup_preset"] and not ayar["startup_cards"]:
+            return
+        for _ in range(ACILIS_SWAP_TUR):
+            try:
+                await _swap_liste()
+                break
+            except Exception:
+                await _uyu(ACILIS_ARA)
+        else:
+            _acilis_hata("llama-swap", L("did not answer, nothing was started", "yanıt vermedi, hiçbir şey başlatılmadı"))
+            return
+        ad = user_settings.load(PRESETS)["startup_preset"]  # beklerken değişmiş olabilir
+        if ad and ad not in TUMUNU_KAPAT:  # eskiden kaydedilmiş "hepsini kapat" yok sayılır
+            await _acilis_kombin(ad)
+        else:
+            await _acilis_kartlar()
+    except Exception as e:  # görev sessizce ölmesin
+        _acilis_hata(L("Startup", "Açılış"), _neden(e))
 
 
 @router.get("/{id_}/log")
@@ -1486,7 +1758,10 @@ async def try_item(id_: str, request: Request):
 
 @router.post("/npu/start")
 async def npu_start():
+    _hata_temizle()
     async with _basla_kilidi:
+        if await _acilis_vazgec():
+            return {"durum": "tamam"}
         info = await _npu_info()
         if not info["uygun"]:
             raise HTTPException(status_code=409, detail=info["neden"])
@@ -1546,7 +1821,10 @@ def _npu_yaz(model: str):
 
 @router.post("/vllm/start")
 async def vllm_start():
+    _hata_temizle()
     async with _basla_kilidi:
+        if await _acilis_vazgec():
+            return {"durum": "tamam"}
         info = await _vllm_info()
         if not info:
             raise HTTPException(status_code=409, detail=L("vLLM not found.", "vLLM bulunamadı."))
@@ -1590,9 +1868,12 @@ async def vllm_set_model(govde: dict = Body(...)):
 @router.post("/{id_}/start")
 async def start(id_: str):
     _known(ITEMS, id_)
+    _hata_temizle()
     if id_ == GUFO_ID:
         _gufo_hazirlik["hata"] = None
     async with _basla_kilidi:
+        if await _acilis_vazgec():
+            return {"durum": "tamam"}
         return await _baslat(id_)
 
 
@@ -1629,14 +1910,45 @@ async def stop(id_: str):
     return {"durum": "tamam"}
 
 
+def _ac_kapa(govde: dict) -> bool:
+    on = govde.get("on")
+    if not isinstance(on, bool):
+        raise HTTPException(status_code=400, detail=L("\"on\" must be true or false.", "\"on\" true ya da false olmalı."))
+    return on
+
+
+@router.post("/preset/{ad}/startup")
+async def preset_startup(ad: str, govde: dict = Body(...)):
+    """Açılışta bu kombin çalışsın mı? Tek seçim; hiçbir modeli açmaz ya da kapatmaz."""
+    _known(PRESETS, ad)
+    on = _ac_kapa(govde)
+    if ad in TUMUNU_KAPAT:
+        raise HTTPException(status_code=400, detail=L("This mode cannot run at startup.", "Bu düzen açılışta çalıştırılamaz."))
+    if on or user_settings.load(PRESETS)["startup_preset"] == ad:
+        user_settings.update({"startup_preset": ad if on else None}, PRESETS)
+    _hata_temizle()
+    return {"durum": "tamam", "acilis": on}
+
+
+@router.post("/{id_}/startup")
+async def card_startup(id_: str, govde: dict = Body(...)):
+    """Açılışta bu kart çalışsın mı? Birlikte açık kalamayanların işareti kalkar; model açmaz."""
+    if id_ not in ("npu", "vllm"):
+        _known(ITEMS, id_)
+    on = _ac_kapa(govde)
+    cikan = {id_, *(SWAP_PARTNER.get(id_, []) if on else [])}
+    ids = [i for i in user_settings.load(PRESETS)["startup_cards"] if i not in cikan] + [id_] * on
+    user_settings.update({"startup_cards": ids}, PRESETS)
+    _hata_temizle()
+    return {"durum": "tamam", "acilis": on}
+
+
 @router.post("/{id_}/auto-restart")
 async def auto_restart(id_: str, govde: dict = Body(...)):
     """Kart düşerse kendiliğinden geri kalksın mı? Kapalı bir modeli açmaz."""
     if id_ not in SWAP_PARTNER:
         raise HTTPException(status_code=404, detail=L("Unknown item", "Bilinmeyen öğe"))
-    on = govde.get("on")
-    if not isinstance(on, bool):
-        raise HTTPException(status_code=400, detail=L("\"on\" must be true or false.", "\"on\" true ya da false olmalı."))
+    on = _ac_kapa(govde)
     if on and not _suresiz(id_):
         raise HTTPException(status_code=400, detail=L("This model closes itself when idle, so it cannot be brought back.",
                                                       "Bu model boşta kalınca kendiliğinden kapanır, geri kaldırılamaz."))

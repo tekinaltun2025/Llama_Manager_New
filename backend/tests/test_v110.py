@@ -57,7 +57,7 @@ def swap(monkeypatch):
 def test_settings_defaults_and_atomic_write():
     r = client.get("/api/settings")
     assert r.status_code == 200 and r.json()["values"] == user_settings.DEFAULTS
-    assert {p["id"] for p in r.json()["presets"]} == set(farm.PRESETS)
+    assert {p["id"] for p in r.json()["presets"]} == set(farm.PRESETS) - set(farm.TUMUNU_KAPAT)
     r = client.put("/api/settings", json={"memory_margin_gb": 4, "language": "tr", "startup_preset": "gunluk"})
     assert r.status_code == 200 and r.json()["values"]["memory_margin_gb"] == 4
     saved = json.load(open(user_settings.FILE))

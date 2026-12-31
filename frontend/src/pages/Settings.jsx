@@ -102,8 +102,11 @@ export default function SettingsPage() {
 
   const save = async () => {
     try {
-      const { data } = await settingsApi.put(form);
+      // yalnızca değiştirilen alanlar: eski kalmış sekme Çiftlik'teki açılış seçimini ezmesin
+      const degisen = Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== meta.values[k]));
+      const { data } = await settingsApi.put(degisen);
       setForm(data.values);
+      setMeta(data);
       setMsg({ ok: true, text: t('settings.saved') });
     } catch (e) {
       setMsg({ ok: false, text: e.response?.data?.detail || t('farm.errOp') });

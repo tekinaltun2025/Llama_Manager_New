@@ -41,8 +41,8 @@ async def lifespan(app: FastAPI):
         print(f"Devralınan süreçler: {', '.join(adopted)}")
     hf_downloader.load()  # önceki oturumun indirmeleri (yarım kalanlar duraklatılmış)
     studio_manager.clean_leftovers(settings.MODELS_DIR)
-    # Boşta durdurma döngüsü (ayar 0 iken bir şey yapmaz) ve ayarlıysa bir kez başlangıç düzeni
-    tasks = [asyncio.create_task(model_links.loop()), asyncio.create_task(gufo_models.loop(farm.GUFO)), asyncio.create_task(idle.loop()), asyncio.create_task(usage.loop()), asyncio.create_task(hardware_monitor.loop()), asyncio.create_task(farm.apply_startup_preset()), asyncio.create_task(manual.loop(farm.elle_tur))]
+    # Boşta durdurma döngüsü (ayar 0 iken bir şey yapmaz) ve bilgisayar açılışında bir kez açılış seçimi
+    tasks = [asyncio.create_task(model_links.loop()), asyncio.create_task(gufo_models.loop(farm.GUFO)), asyncio.create_task(idle.loop()), asyncio.create_task(usage.loop()), asyncio.create_task(hardware_monitor.loop()), asyncio.create_task(farm.acilis()), asyncio.create_task(manual.loop(farm.elle_tur))]
 
     yield
 
@@ -113,7 +113,7 @@ async def config():
 
 
 def _preset_list() -> list:
-    return [{"id": k, "name": L(*a)} for k, (a, _) in farm.PRESET_ADLARI.items()]
+    return [{"id": k, "name": L(*a)} for k, (a, _) in farm.PRESET_ADLARI.items() if k not in farm.TUMUNU_KAPAT]
 
 
 @app.get("/api/settings")
@@ -128,7 +128,11 @@ async def put_settings(changes=Body(...)):
     if isinstance(changes, dict):
         changes.pop("auto_restart", None)  # yalnızca karttan değişir; eski kalmış form onu ezmesin
         changes.pop("saved_modes", None)  # yalnızca Çiftlik'ten kaydedilir
-    return {"values": user_settings.update(changes, farm.PRESETS), "defaults": user_settings.DEFAULTS,
+        changes.pop("startup_cards", None)  # yalnızca karttan değişir
+    values = user_settings.update(changes, farm.PRESETS)
+    if "startup_preset" in changes:
+        farm._hata_temizle()
+    return {"values": values, "defaults": user_settings.DEFAULTS,
             "ranges": user_settings.RANGES, "presets": _preset_list()}
 
 
