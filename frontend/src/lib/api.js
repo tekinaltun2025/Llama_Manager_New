@@ -75,6 +75,11 @@ export const usageApi = {
   get: () => api.get('/usage'),
 };
 
+// Dış uygulamanın ses modelleri (salt okunur)
+export const speechApi = {
+  list: () => api.get('/speech-models', { timeout: 5000 }),
+};
+
 // Çiftlik API
 export const farmApi = {
   status: () => api.get('/farm/status'),

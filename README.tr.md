@@ -103,6 +103,9 @@ Vite geliştirme sunucusu için `backend/.env` dosyasına
 | Değişken | Varsayılan | Anlamı |
 |---|---|---|
 | `MODELS_DIR` | `<repo>/models` | `.gguf` dosyalarının yeri |
+| `SPEECH_STATUS_URL` | `http://127.0.0.1:8898/speech-models` | Ses modellerini (STT/TTS) bildiren yerel uygulama; Çiftlik sayfasında salt okunur listelenir. Yalnız bu makine ya da özel ağ; boş bırakılırsa kapalı |
+| `SPEECH_STATUS_TOKEN_FILE` | boş | O uygulamanın token dosyası (ör. `/path/to/control.token`); her istekte yeniden okunur, `Authorization: Bearer` olarak gönderilir |
+| `SPEECH_STATUS_TOKEN` | boş | Token değerinin kendisi; dosya ayarlı değilse kullanılır |
 | `LLAMA_SERVER_PATH` | otomatik | `llama-server` ikilisi |
 | `LLAMA_QUANTIZE_PATH` | otomatik | `llama-quantize` ikilisi |
 | `LLAMA_BENCH_PATH` | otomatik | `llama-bench` ikilisi |

@@ -23,7 +23,7 @@ def _resolve_llama_bin(name: str) -> str:
 class Settings(BaseSettings):
     # Application
     APP_NAME: str = "llama manager"
-    APP_VERSION: str = "2.0.1"
+    APP_VERSION: str = "2.0.2"
     
     # Backend Server
     HOST: str = "0.0.0.0"
@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     FARM_DEFINITIONS_FILE: str = ""
     # Ayarlar'daki API listesine eklenecek dış adresler (vekil vb.): "model|ad|adres", ";" ile ayrılır
     EXTRA_API_ADDRESSES: str = ""
+    # Ses modellerini (STT, TTS) bildiren yerel uygulama; yalnız bu makine/özel ağ, boş = kapalı
+    SPEECH_STATUS_URL: str = "http://127.0.0.1:8898/speech-models"
+    # Kaynak kimlik isterse: token dosyası (her istekte okunur) ya da doğrudan değer; dosya önceliklidir
+    SPEECH_STATUS_TOKEN_FILE: str = ""
+    SPEECH_STATUS_TOKEN: str = ""
     LLAMA_SERVER_HOST: str = "127.0.0.1"
     LLAMA_SERVER_PORT_START: int = 9001  # 8081'de zaten çalışan bir llama-server olduğu için 9001'den başlıyoruz
     

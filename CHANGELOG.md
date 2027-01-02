@@ -2,6 +2,12 @@
 
 Every change bumps the version and gets a `vX.Y.Z` tag.
 
+## 2.0.2 — 2027-01-02
+
+### Added
+- Farm: a read-only "Speech models" section. It lists the speech models (STT, TTS and helpers) of another local app and shows each one as On or Off, with its role (main, backup, helper) and where it runs (GPU, CPU, cloud). When that app is closed, the last known list stays, all Off.
+- New settings: `SPEECH_STATUS_URL` (empty turns the section off), and `SPEECH_STATUS_TOKEN_FILE` or `SPEECH_STATUS_TOKEN` when the other app asks for a token. Only this computer or a private network address is contacted, and the token is never shown or stored by the panel.
+
 ## 2.0.1 — 2026-12-31
 
 ### Added

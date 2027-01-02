@@ -10,7 +10,7 @@ from app.config import settings
 from app.i18n import L, set_lang
 from app import auth
 from app.auth import AuthMiddleware
-from app.api import models, runner, chat, websockets, hardware, gguf, arena, studio, farm
+from app.api import models, runner, chat, websockets, hardware, gguf, arena, studio, farm, speech
 from app.services.process_manager import process_manager
 from app.services.studio_manager import studio_manager
 from app.services import idle, gufo_models, manual, model_links, usage, user_settings
@@ -83,6 +83,7 @@ app.include_router(gguf.router)
 app.include_router(arena.router)
 app.include_router(studio.router)
 app.include_router(farm.router)
+app.include_router(speech.router)
 app.include_router(usage.router)
 app.include_router(auth.router)
 

@@ -5,7 +5,7 @@ GGUF models, each in its own `llama-server` process on its own port.
 
 **Türkçe doküman: [README.tr.md](README.tr.md)**
 
-**Version 2.0.1** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 2.0.2** — see [CHANGELOG.md](CHANGELOG.md).
 
 | Farm (one-click model farm) | Advanced start |
 |---|---|
@@ -115,6 +115,9 @@ Copy `backend/.env.example` to `backend/.env` and edit:
 |---|---|---|
 | `MODELS_DIR` | `<repo>/models` | Where `.gguf` files live |
 | `EXTRA_API_ADDRESSES` | empty | Extra rows for the API list in Settings: `model\|name\|url`, separated by `;` |
+| `SPEECH_STATUS_URL` | `http://127.0.0.1:8898/speech-models` | Local app that reports its speech models (STT/TTS), listed read only on the Farm page. This machine or private network only; empty turns it off |
+| `SPEECH_STATUS_TOKEN_FILE` | empty | File holding the token for that app (e.g. `/path/to/control.token`), re-read on every request and sent as `Authorization: Bearer` |
+| `SPEECH_STATUS_TOKEN` | empty | The token itself, used when no file is set |
 | `MODEL_SOURCE_DIRS` | `~/.lmstudio/models` | Folders (`:`-separated) scanned every 30 s; new models are linked into `MODELS_DIR`. Empty turns it off. More folders (also on external disks) can be added on the Farm page under **Model folders**; subfolders are scanned, and models that are deleted or unplugged leave the lists by themselves |
 | `LLAMA_SERVER_PATH` | auto-detected | `llama-server` binary |
 | `LLAMA_QUANTIZE_PATH` | auto-detected | `llama-quantize` binary |

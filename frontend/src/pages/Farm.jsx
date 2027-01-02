@@ -5,6 +5,7 @@ import { useT } from '@/lib/i18n';
 import ConnectButton from '@/components/ConnectButton';
 import MemoryBar from '@/components/MemoryBar';
 import ModelFolders from '@/components/ModelFolders';
+import SpeechModels from '@/components/SpeechModels';
 import { diskIcon, gibToGb } from '@/lib/utils';
 import { errorText } from '@/lib/errors';
 
@@ -499,6 +500,8 @@ export default function Farm() {
           ))}
         </div>
       )}
+
+      <SpeechModels />
     </div>
   );
 }
